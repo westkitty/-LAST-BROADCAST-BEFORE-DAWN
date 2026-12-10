@@ -343,6 +343,7 @@ export class NewsroomUI {
     this.audio.sting();
     this.modal = null;
     this.lastRenderedModal = null;
+    this._modalHtml = null;
     this.modalData = {};
     this.dom.modalRoot.innerHTML = '';
     document.body.classList.remove('modal-open');
@@ -717,6 +718,7 @@ export class NewsroomUI {
     }
     this.modal = null;
     this.lastRenderedModal = null;
+    this._modalHtml = null;
     this.modalData = {};
     this.dom.modalRoot.innerHTML = '';
     document.body.classList.remove('modal-open');
@@ -845,18 +847,18 @@ export class NewsroomUI {
     }
     if (mode === 'feed' && feed) {
       const subject = feed.subjectEventId ? this.sim.eventById(feed.subjectEventId) : null;
-      this.dom.sceneCaption.innerHTML = `
+      this.setHtmlCached('scene-caption', this.dom.sceneCaption, `
         <span class="cap-place">${esc(feed.placeName)}</span>
         <span class="cap-title">${esc(subject?.title ?? feed.stageLabel)}</span>
         ${feed.reporterName ? `<span class="cap-rep">${esc(feed.reporterName)} · ${feed.available ? 'LIVE' : 'CACHED'}</span>` : '<span class="cap-rep">FIXED CAMERA</span>'}
-      `;
+      `);
     } else if (mode === 'city') {
-      this.dom.sceneCaption.innerHTML = `<span class="cap-place">MERIDIAN QUAY</span><span class="cap-title">DISTRICT OVERVIEW · ${this.sim.activeEvents().length} DEVELOPING STORIES</span>`;
+      this.setHtmlCached('scene-caption', this.dom.sceneCaption, `<span class="cap-place">MERIDIAN QUAY</span><span class="cap-title">DISTRICT OVERVIEW · ${this.sim.activeEvents().length} DEVELOPING STORIES</span>`);
     } else if (mode === 'newsroom') {
       const current = this.desk.compositor.current;
-      this.dom.sceneCaption.innerHTML = `<span class="cap-place">BROADCAST HOUSE · STUDIO ONE</span><span class="cap-title">${esc(current?.title ?? 'The last broadcast before dawn')}</span><span class="cap-rep">${this.desk.onAir ? 'ON AIR' : 'STANDBY'}</span>`;
+      this.setHtmlCached('scene-caption', this.dom.sceneCaption, `<span class="cap-place">BROADCAST HOUSE · STUDIO ONE</span><span class="cap-title">${esc(current?.title ?? 'The last broadcast before dawn')}</span><span class="cap-rep">${this.desk.onAir ? 'ON AIR' : 'STANDBY'}</span>`);
     } else {
-      this.dom.sceneCaption.innerHTML = '';
+      this.setHtmlCached('scene-caption', this.dom.sceneCaption, '');
     }
     this.dom.footMode.textContent = mode.toUpperCase();
   }
@@ -885,9 +887,22 @@ export class NewsroomUI {
   setPanelBody(element, html) {
     const body = element.querySelector('.panel-body');
     if (!body) return;
+    this._panelHtml ??= new WeakMap();
+    const cached = this._panelHtml.get(body);
+    if (cached === html) return;
+    this._panelHtml.set(body, html);
     const scroll = body.scrollTop;
     body.innerHTML = html;
     body.scrollTop = scroll;
+  }
+
+  /** Write markup only when it differs, preserving scroll and selection. */
+  setHtmlCached(nodeKey, node, html) {
+    if (!node) return;
+    this._htmlCache ??= new Map();
+    if (this._htmlCache.get(nodeKey) === html) return;
+    this._htmlCache.set(nodeKey, html);
+    node.innerHTML = html;
   }
 
   renderStories() {
@@ -1137,16 +1152,16 @@ export class NewsroomUI {
     this.dom.scannerNote.textContent = `${this.sim.concurrent ?? this.sim.activeEvents().length} CONCURRENT · ${unseen.length} NEW`;
     for (const entry of this.sim.scanner) this.scannerSeen.add(entry.id);
     if (!entries.length) {
-      this.dom.scannerList.innerHTML = '<p class="empty">City scanner is quiet…</p>';
+      this.setHtmlCached('scanner', this.dom.scannerList, '<p class="empty">City scanner is quiet…</p>');
       return;
     }
-    this.dom.scannerList.innerHTML = entries.map((entry) => `
+    this.setHtmlCached('scanner', this.dom.scannerList, entries.map((entry) => `
       <button class="scan-item ${entry.signature ? 'signature' : ''}" data-action="open-story" data-event="${entry.eventId}">
         <span class="scan-clock">${entry.clock}</span>
         <span class="scan-family" style="--accent:${VENUE_BY_ID.get(entry.placeId)?.accent ?? '#f5b34a'}">${esc(entry.familyLabel)}</span>
         <span class="scan-title">${esc(entry.title)}</span>
         <span class="scan-place">${esc(entry.placeName)}</span>
-      </button>`).join('');
+      </button>`).join(''));
   }
 
   /* ------------------------------------------------------------------ */
@@ -1230,7 +1245,7 @@ export class NewsroomUI {
     const state = compositor.sourceState();
     const next = this.desk.rundown[0];
     const audience = this.desk.audience.snapshot();
-    this.dom.airAside.innerHTML = `
+    this.setHtmlCached('air-aside', this.dom.airAside, `
       <div class="air-status ${compositor.onAir ? 'on' : 'off'}">
         <span class="pulse"></span>
         <b>${compositor.onAir ? (current ? humanKind(current.kind) : 'STANDBY') : 'OFF AIR'}</b>
@@ -1265,7 +1280,7 @@ export class NewsroomUI {
         <small>${esc(audience.commentary)}</small>
       </div>
       <p class="air-note">Layers: source · lower third · ticker · bug. One segment at a time. Live cuts are metered against the airtime budget and the uplink.</p>
-    `;
+    `);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1331,6 +1346,8 @@ export class NewsroomUI {
       default:
         html = '';
     }
+    if (html === this._modalHtml && this.dom.modalRoot.firstChild) return;
+    this._modalHtml = html;
     this.dom.modalRoot.innerHTML = html;
     const body = this.dom.modalRoot.querySelector('.modal-body');
     if (body && previousScroll) body.scrollTop = previousScroll;

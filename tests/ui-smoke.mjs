@@ -454,6 +454,14 @@ check('a returning crew is labelled as returning, not in house', () => {
   const card = window.document.querySelector('#panel-reporters .reporter');
   assert(card.textContent.includes('RETURNING'), 'returning crew shown as in house');
 });
+check('unchanged panels keep their DOM nodes', () => {
+  ui.renderStories();
+  const first = window.document.querySelector('#panel-stories .story-card');
+  assert(first, 'no story card');
+  ui.renderStories();
+  const second = window.document.querySelector('#panel-stories .story-card');
+  assert(first === second, 'story panel was rebuilt without a change');
+});
 check('re-rendering a long story keeps the reader in place', () => {
   ui.openStory(sim.events[0].id);
   const body = window.document.querySelector('.modal-body');
