@@ -8,10 +8,17 @@
   <title>The Last Broadcast Before Dawn · KBX 9 Calder Bay</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23080c0f'/%3E%3Crect x='4' y='4' width='56' height='56' fill='none' stroke='%23f5b34a' stroke-width='2'/%3E%3Ctext x='32' y='42' font-family='Arial Narrow, Arial' font-size='24' font-weight='700' fill='%23f5b34a' text-anchor='middle'%3EKBX9%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="modulepreload" href="./vendor/three.module.min.js">
+  <link rel="modulepreload" href="./src/main.js">
   <script src="./app.js" defer type="module"></script>
 </head>
 <body>
   <a class="skip-link" href="#stage">Skip to the newsroom</a>
+  <div id="boot-splash" role="status" aria-live="polite">
+    <div class="boot-mark"><span>KBX</span><b>9</b></div>
+    <p>TUNING THE DISTRICT<span class="boot-dots">…</span></p>
+    <small>Meridian Quay · Calder Bay · 04:00</small>
+  </div>
   <div id="app">
     <header id="topbar">
       <div class="brand">
@@ -181,6 +188,7 @@
   <div id="toast-root" aria-live="polite" aria-atomic="false"></div>
 
   <noscript>
+    <style>#boot-splash { display: none; }</style>
     <div class="noscript">This simulation needs JavaScript and WebGL. Enable both and reload.</div>
   </noscript>
 </body>

@@ -1,6 +1,9 @@
 import { boot } from './src/main.js';
 
-boot().catch((error) => {
+const dismissSplash = () => document.getElementById('boot-splash')?.remove();
+
+boot().then(dismissSplash).catch((error) => {
+  dismissSplash();
   console.error(error);
   const root = document.getElementById('modal-root') ?? document.body;
   root.innerHTML = `

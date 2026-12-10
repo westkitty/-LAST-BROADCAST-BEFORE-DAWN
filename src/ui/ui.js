@@ -1174,7 +1174,7 @@ export class NewsroomUI {
     this.dom.wallGrid.innerHTML = feeds.map((feed) => `
       <article class="wall-tile" data-feed="${feed.id}">
         <div class="tile-frame">
-          <canvas width="224" height="126"></canvas>
+          <canvas width="320" height="180"></canvas>
           <span class="tile-badge" data-role="badge">CACHED</span>
           <span class="tile-rep" data-role="rep">${feed.reporterName ? 'REPORTER' : 'FIXED'}</span>
         </div>
@@ -1226,13 +1226,13 @@ export class NewsroomUI {
         tile.lastPreview = now;
         const source = this.view.previewCanvas(tile.feedId, 0.4);
         if (source) {
-          tile.ctx.drawImage(source, 0, 0, 224, 126);
+          tile.ctx.drawImage(source, 0, 0, 320, 180);
         } else {
           tile.ctx.fillStyle = '#0a1115';
-          tile.ctx.fillRect(0, 0, 224, 126);
+          tile.ctx.fillRect(0, 0, 320, 180);
           tile.ctx.fillStyle = '#44545c';
           tile.ctx.font = '600 16px Arial';
-          tile.ctx.fillText('NO SIGNAL', 66, 68);
+          tile.ctx.fillText('NO SIGNAL', 108, 96);
         }
       }
     }

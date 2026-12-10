@@ -436,6 +436,12 @@ check('Space on a focused control does not toggle the clock', () => {
   assert(ui.paused === !was, 'Space stopped toggling the clock outside controls');
   ui.paused = was;
 });
+check('the wall requests full-resolution cached frames', () => {
+  ui.setMode('wall');
+  const canvas = window.document.querySelector('#wall-grid .wall-tile canvas');
+  assert(canvas, 'no wall tile canvas');
+  assert(canvas.width === 320 && canvas.height === 180, `wall tile is ${canvas.width}x${canvas.height}`);
+});
 check('the scanner NEW count clears after the entries are shown', () => {
   ui.scannerSeen = new Set();
   ui.renderScanner();
