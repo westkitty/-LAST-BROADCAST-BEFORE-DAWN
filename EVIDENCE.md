@@ -20,7 +20,7 @@ Use **PASS**, **FAIL**, **BLOCKED** or **NOT RUN**, and state the scope of each 
 | `node tests/scene-smoke.mjs` | **PASS** | City 138 scene objects / 183 draw calls (budget < 220), 16 pickables, 6 markers; newsroom 67 objects; 180 update frames |
 | Syntax check over `src/**/*.js` | **PASS** | `node --input-type=module --check` for every module |
 | Browser load, interaction, screenshot, frame timing | **NOT RUN** | No browser/WebGL binary in the sandbox. Visual composition and GPU frame rate remain unverified. |
-| Hosted Pages deployment | **PENDING** | Re-checked after this branch reaches the default branch. |
+| Hosted Pages deployment | **PASS** — Deploy GitHub Pages run [48494683614](https://github.com/westkitty/-LAST-BROADCAST-BEFORE-DAWN/actions/runs/48494683614): build 12 s, deploy 11 s, `main` `180b14c` | Live `index.html` served with the boot seed pinned into the URL; `src/main.js` on Pages contains `pinSeed` and the teardown handlers |
 
 ### Reproduction
 
