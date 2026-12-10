@@ -653,6 +653,28 @@ test('verification history never forgets a working request', () => {
   assert.ok(verification.requests.length <= 82, 'history was not bounded');
 });
 
+test('a clip frame can receive its JPEG after the simulation tick', () => {
+  const { sim } = make();
+  const slots = [];
+  sim.attachFrameProvider(() => {
+    const slot = { image: null, resolve: null };
+    slots.push(slot);
+    return slot;
+  });
+  const feed = sim.feedList().find((entry) => entry.available && entry.subjectEventId);
+  const event = sim.eventById(feed.subjectEventId);
+  const clip = sim.recorder.startClip(feed, event, sim.t);
+  assert.equal(clip.id, 'clip-1', 'clip ids should be one-based');
+  assert.equal(clip.frames.length, 1);
+  assert.equal(clip.frames[0].image, null, 'frame invented an image before encoding');
+  assert.equal(clip.frames[0].pending, true, 'frame should be pending');
+  assert.equal(typeof slots[0].resolve, 'function', 'slot has no resolver');
+  slots[0].resolve('data:image/jpeg;base64,AAAA');
+  assert.equal(clip.frames[0].image, 'data:image/jpeg;base64,AAAA');
+  assert.equal(clip.frames[0].pending, false);
+  assert.equal(clip.thumb, 'data:image/jpeg;base64,AAAA');
+});
+
 test('clip holds are reference counted and released', () => {
   const { sim } = make();
   const recorder = sim.recorder;

@@ -126,7 +126,7 @@ export class CityView {
     });
     this.scene.add(this.newsroom.group);
 
-    sim.attachFrameProvider((feedId) => this.feedRig.capture(feedId));
+    sim.attachFrameProvider((feedId) => this.feedRig.requestCapture(feedId));
 
     this.orbit = {
       newsroom: { ...ORBIT_DEFAULTS.newsroom, target: ORBIT_DEFAULTS.newsroom.target.clone() },

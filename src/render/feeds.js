@@ -33,6 +33,9 @@ export class FeedRig {
     this.wallRequests = 0;
     this.renderCount = 0;
     this.lastRotation = -1;
+    this.captureQueue = [];
+    this.captureBudget = 0;
+    this.captureInterval = 0.2;
 
     this.studioCamera = new THREE.PerspectiveCamera(44, STUDIO_WIDTH / STUDIO_HEIGHT, 0.2, 2600);
     const studio = NEWSROOM.studioCamera;
@@ -93,8 +96,6 @@ export class FeedRig {
       image: ctx.createImageData(FEED_WIDTH, FEED_HEIGHT),
       lastRendered: -1,
       lastPreview: -1,
-      lastCapture: -1,
-      grabbed: null,
       drift: hashId(feedId),
     };
     this.entries.set(feedId, entry);
@@ -170,23 +171,49 @@ export class FeedRig {
     return entry.canvas;
   }
 
-  capture(feedId) {
+  /**
+   * Queue a JPEG capture for the next available render tick. The returned slot
+   * is filled in place, so the clip recorder can store its frame immediately
+   * without stalling the simulation on a synchronous toDataURL.
+   */
+  requestCapture(feedId) {
     const entry = this.ensure(feedId);
     if (!entry) return null;
-    if (this.time - entry.lastCapture < 0.5 && entry.grabbed) return entry.grabbed;
     const feed = this.sim.feedById(feedId);
     if (!feed?.available) return null;
-    if (this.time - entry.lastPreview > 0.6) {
-      this.renderFeed(feedId);
-      this.readPreview(entry);
+    if (this.captureQueue.length >= 8) {
+      const dropped = this.captureQueue.shift();
+      dropped.slot.resolve?.(null);
     }
-    try {
-      entry.grabbed = entry.canvas.toDataURL('image/jpeg', 0.52);
-    } catch {
-      entry.grabbed = null;
+    const slot = { feedId, image: null, resolve: null };
+    this.captureQueue.push({ feedId, slot });
+    return slot;
+  }
+
+  pumpCaptures(dt) {
+    this.captureBudget = Math.min(this.captureInterval, this.captureBudget + dt);
+    while (this.captureQueue.length && this.captureBudget >= this.captureInterval) {
+      this.captureBudget -= this.captureInterval;
+      const job = this.captureQueue.shift();
+      const entry = this.entries.get(job.feedId);
+      const feed = this.sim.feedById(job.feedId);
+      if (!entry || !feed?.available) {
+        job.slot.resolve?.(null);
+        continue;
+      }
+      if (this.time - entry.lastPreview > 0.5) {
+        this.renderFeed(job.feedId);
+        this.readPreview(entry);
+      }
+      let url = null;
+      try {
+        url = entry.canvas.toDataURL('image/jpeg', 0.52);
+      } catch {
+        url = null;
+      }
+      job.slot.image = url;
+      job.slot.resolve?.(url);
     }
-    entry.lastCapture = this.time;
-    return entry.grabbed;
   }
 
   renderStudio() {
@@ -231,6 +258,8 @@ export class FeedRig {
       this.renderStudio();
       if (this.time - this.lastStudioRead > studioInterval + 0.03) this.readStudio();
     }
+
+    this.pumpCaptures(dt);
 
     if (priorityFeed) {
       const entry = this.ensure(priorityFeed);

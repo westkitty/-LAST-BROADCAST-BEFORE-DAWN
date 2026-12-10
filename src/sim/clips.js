@@ -100,7 +100,7 @@ export class ClipRecorder {
   startClip(feed, event, now) {
     if (!feed.subjectEventId) return null;
     const clip = {
-      id: `clip-${this.nextId += 1}`,
+      id: `clip-${this.nextId++}`,
       feedId: feed.id,
       feedLabel: feed.label,
       placeId: feed.placeId,
@@ -143,11 +143,25 @@ export class ClipRecorder {
       t: now,
       offset: now - clip.startedAt,
       clock: formatClock(this.sim.clock),
-      image,
+      image: typeof image === 'string' ? image : null,
+      pending: false,
     };
+    // The render layer can return a slot and fill in the JPEG later, keeping
+    // synchronous encoding out of the simulation tick.
+    if (image && typeof image === 'object') {
+      frame.pending = true;
+      image.resolve = (url) => {
+        frame.pending = false;
+        frame.image = url ?? null;
+        if (url) {
+          clip.thumb = url;
+          this.captures += 1;
+        }
+      };
+    }
     clip.frames.push(frame);
-    if (image) {
-      clip.thumb = image;
+    if (frame.image) {
+      clip.thumb = frame.image;
       this.captures += 1;
     }
   }
