@@ -78,11 +78,11 @@ export class AudienceModel {
     return delta;
   }
 
-  applyCorrection(claim) {
+  applyCorrection(claim, at = null) {
     this.corrections += 1;
     this.trust = clamp(this.trust + 2.8, 0, 100);
     this.lastCommentary = 'We went back on air and corrected ourselves. Some of the audience noticed.';
-    return { id: claim.id, at: claim.eventId };
+    return { claimId: claim.id, at };
   }
 
   claimScore(entry) {

@@ -25,11 +25,28 @@ export class ClipRecorder {
     this.provider = null;
     this.captures = 0;
     this.pinned = new Set();
+    this.pinCounts = new Map();
   }
 
   /** Packages keep their source clips even after the rolling rack rolls over. */
   pin(ids = []) {
-    for (const id of ids) this.pinned.add(id);
+    for (const id of ids) {
+      const count = (this.pinCounts.get(id) ?? 0) + 1;
+      this.pinCounts.set(id, count);
+      this.pinned.add(id);
+    }
+  }
+
+  /** Release one hold per package; clips shared by two packages survive one. */
+  release(ids = []) {
+    for (const id of ids) {
+      const count = (this.pinCounts.get(id) ?? 0) - 1;
+      if (count > 0) this.pinCounts.set(id, count);
+      else {
+        this.pinCounts.delete(id);
+        this.pinned.delete(id);
+      }
+    }
   }
 
   attachProvider(provider) {

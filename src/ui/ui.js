@@ -6,7 +6,7 @@
  * interviews, package building, going live and the end-of-session debrief.
  */
 import { clamp, escapeHtml as esc, formatClock, formatDuration, titleCase } from '../core/util.js';
-import { VENUE_BY_ID, travelSeconds } from '../sim/world.js';
+import { VENUE_BY_ID } from '../sim/world.js';
 import { SOURCES } from '../sim/sources.js';
 import { MAX_PACKAGE_CLIPS } from '../desk/packages.js';
 import { packageScript } from '../sim/compose.js';
@@ -1569,7 +1569,7 @@ export class NewsroomUI {
       (a, b) => this.sim.reporters.score(b, placeId, event) - this.sim.reporters.score(a, placeId, event),
     );
     const rows = agents.map((agent) => {
-      const eta = travelSeconds(agent.placeId, placeId) ?? 40;
+      const eta = Math.ceil(agent.etaTo(placeId, this.sim.t));
       const cost = this.sim.dispatchCost(agent.id, placeId);
       const match = event && agent.specialtyMatches(event);
       const here = agent.onScene && agent.placeId === placeId;

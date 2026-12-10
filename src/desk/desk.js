@@ -28,6 +28,7 @@ export class NewsDesk {
     this.packageCounter = 1;
     this.uplinkSpent = 0;
     this.lastAirSeconds = 0;
+    this.lastAiredItem = null;
     this.compositor = new BroadcastCompositor({ sim });
     this.audience = new AudienceModel();
     this.compositor.hooks = {
@@ -140,6 +141,13 @@ export class NewsDesk {
   }
 
   craftPackage({ clipIds, claimIds = [], title = '' }) {
+    if (this.rundown.length >= MAX_RUNDOWN) {
+      return { ok: false, reason: 'The rundown is full. Clear a segment before cutting another package.' };
+    }
+    const cost = Math.max(1, Math.min(5, new Set(clipIds).size));
+    if (this.sim.resources < cost) {
+      return { ok: false, reason: `Editing a package costs ${cost} ops.` };
+    }
     const result = assemblePackage({
       sim: this.sim,
       desk: this,
@@ -149,11 +157,10 @@ export class NewsDesk {
       now: this.sim.t,
     });
     if (!result.ok) return result;
-    const cost = Math.max(1, Math.min(5, clipIds.length));
-    if (this.sim.resources >= cost) this.sim.spendResources(cost, 'package-edit');
-    this.packages.push(result.pkg);
     const queued = this.queuePackage(result.pkg);
     if (!queued.ok) return { ok: false, reason: queued.reason, pkg: result.pkg };
+    this.sim.spendResources(cost, 'package-edit');
+    this.packages.push(result.pkg);
     this.logAction('package-built', { packageId: result.pkg.id, quality: result.pkg.scores.quality });
     return { ...result, item: queued.item };
   }
@@ -162,8 +169,16 @@ export class NewsDesk {
     const index = this.rundown.findIndex((item) => item.id === itemId);
     if (index < 0) return { ok: false, reason: 'Not in the rundown.' };
     const [item] = this.rundown.splice(index, 1);
+    this.releaseItemClips(item);
     this.logAction('remove-item', { itemId, kind: item.kind });
     return { ok: true, item };
+  }
+
+  /** A package owns one hold on each source clip while it is queued or airing. */
+  releaseItemClips(item) {
+    if (!item || item.kind !== 'package' || item.clipsReleased) return;
+    item.clipsReleased = true;
+    this.sim.recorder.release(item.clipIds ?? []);
   }
 
   moveItem(itemId, direction) {
@@ -228,7 +243,11 @@ export class NewsDesk {
   }
 
   offAir() {
-    return this.compositor.offAir('manual');
+    const current = this.compositor.current;
+    const result = this.compositor.offAir('manual');
+    this.releaseItemClips(current);
+    this.lastAiredItem = null;
+    return result;
   }
 
   toggleRoll() {
@@ -264,7 +283,7 @@ export class NewsDesk {
           at: this.sim.t,
           text: claim.text,
         });
-        this.audience.applyCorrection(claim);
+        this.audience.applyCorrection(claim, this.sim.t);
         this.logAction('correction-aired', { claimId: claim.id });
       }
       return;
@@ -378,12 +397,9 @@ export class NewsDesk {
       createdAt: this.sim.t,
       status: 'queued',
     };
-    if (this.compositor.onAir) {
-      this.compositor.air(item, { via: 'correction' });
-    } else if (this.rundown.length < MAX_RUNDOWN) {
-      this.rundown.unshift(item);
-    }
-    return { ok: true, item };
+    const result = this.compositor.air(item, { via: 'correction' });
+    if (!result.ok) return result;
+    return { ok: true, item, aired: true };
   }
 
   /* ------------------------------------------------------------------ */
@@ -393,6 +409,10 @@ export class NewsDesk {
   update(dt) {
     this.compositor.update(dt);
     const item = this.compositor.current;
+    if (this.lastAiredItem && this.lastAiredItem.id !== item?.id) {
+      this.releaseItemClips(this.lastAiredItem);
+    }
+    this.lastAiredItem = item;
     if (this.compositor.onAir && item) {
       this.tickCoverage(dt, item);
       if (item.kind === 'live') {

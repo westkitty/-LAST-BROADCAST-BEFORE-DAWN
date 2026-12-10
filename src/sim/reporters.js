@@ -125,6 +125,8 @@ export class ReporterAgent {
     this.pressure = 0;
     this.x = REPORTER_BASE.x;
     this.z = REPORTER_BASE.z;
+    this.departX = this.x;
+    this.departZ = this.z;
     this.distanceTravelled = 0;
   }
 
@@ -173,6 +175,23 @@ export class ReporterAgent {
     return travelSeconds(this.placeId, placeId) ?? 60;
   }
 
+  /**
+   * Seconds from where the crew actually is to the destination. A crew already
+   * moving finishes its current leg first; that keeps ETA, ops cost and the
+   * interpolated route honest.
+   */
+  etaTo(placeId, now = 0) {
+    let seconds = 0;
+    if (this.state === 'enroute' || this.state === 'returning') {
+      seconds += this.remaining(now);
+    }
+    const legFrom = this.state === 'returning'
+      ? REPORTER_BASE.placeId
+      : this.targetPlaceId ?? this.placeId;
+    seconds += (travelSeconds(legFrom, placeId) ?? 60) / this.def.speed;
+    return Math.max(1, seconds);
+  }
+
   dispatch(placeId, eventId, now, { eta } = {}) {
     if (this.state === 'enroute') return { ok: false, reason: 'Already moving.' };
     if (this.state === 'scene' && this.placeId === placeId) {
@@ -181,7 +200,9 @@ export class ReporterAgent {
     }
     const venue = VENUE_BY_ID.get(placeId);
     if (!venue) return { ok: false, reason: 'Unknown location.' };
-    const travel = (eta ?? this.etaFor(placeId)) / this.def.speed;
+    const travel = Math.max(0, eta ?? this.etaTo(placeId, now));
+    this.departX = this.x;
+    this.departZ = this.z;
     this.targetPlaceId = placeId;
     this.eventId = eventId ?? null;
     this.departT = now;
@@ -194,12 +215,14 @@ export class ReporterAgent {
 
   recall(now) {
     if (this.state === 'available') return { ok: false, reason: 'Already in the newsroom.' };
-    const eta = travelSeconds(this.placeId, REPORTER_BASE.placeId) ?? 40;
+    const eta = this.etaTo(REPORTER_BASE.placeId, now);
+    this.departX = this.x;
+    this.departZ = this.z;
     this.state = 'returning';
     this.targetPlaceId = REPORTER_BASE.placeId;
     this.eventId = null;
     this.departT = now;
-    this.arriveT = now + eta / this.def.speed;
+    this.arriveT = now + eta;
     return { ok: true, eta };
   }
 
@@ -241,9 +264,7 @@ export class ReporterAgent {
   }
 
   advancePosition(t) {
-    const from = this.state === 'returning'
-      ? this.positionFor(this.placeId)
-      : REPORTER_BASE;
+    const from = { x: this.departX, z: this.departZ };
     const to = this.positionFor(this.targetPlaceId ?? REPORTER_BASE.placeId);
     const eased = smoothstep(0, 1, t);
     // Route through the plaza to suggest a street path rather than a straight line.
@@ -336,7 +357,7 @@ export class ReporterPool {
   bestFor(placeId, event) {
     return this.agents
       .slice()
-      .sort((a, b) => this.score(a, placeId, event) - this.score(b, placeId, event))[0];
+      .sort((a, b) => this.score(b, placeId, event) - this.score(a, placeId, event))[0];
   }
 
   score(agent, placeId, event) {
@@ -346,7 +367,7 @@ export class ReporterPool {
     else if (agent.state === 'returning') score -= 20;
     else score -= 30;
     if (agent.state === 'enroute' && agent.targetPlaceId === placeId) score += 60;
-    score -= (agent.etaFor(placeId) ?? 50) / 4;
+    score -= (agent.etaTo(placeId, 0) ?? 50) / 4;
     if (agent.specialtyMatches(event)) score += 24;
     score += agent.energy / 8;
     return score;

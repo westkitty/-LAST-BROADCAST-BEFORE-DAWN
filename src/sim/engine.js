@@ -608,12 +608,13 @@ export class Simulation {
   noteClaimHeard(claimId, label, reporterName) {
     const claim = this.claimById(claimId);
     if (!claim) return null;
+    const alreadyHeard = this.ledger.entries.get(claimId)?.heard === true;
     this.ledger.noteHeard(claim, { label, reporter: reporterName, at: this.t });
     claim.heard = true;
     if (!claim.heardFrom) claim.heardFrom = [];
     if (label && !claim.heardFrom.includes(label)) claim.heardFrom.push(label);
     claim.status = this.ledger.statusOf(claimId);
-    this.stats.claimsHeard += 1;
+    if (!alreadyHeard) this.stats.claimsHeard += 1;
     return claim;
   }
 
@@ -783,8 +784,7 @@ export class Simulation {
   dispatchCost(reporterId, placeId) {
     const agent = this.reporters.get(reporterId);
     if (!agent) return Infinity;
-    const eta = travelSeconds(agent.placeId, placeId) ?? 50;
-    return 4 + Math.round(eta / 10);
+    return 4 + Math.round(agent.etaTo(placeId, this.t) / 10);
   }
 
   dispatchReporter(reporterId, placeId, eventId = null) {
