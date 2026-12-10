@@ -1,15 +1,21 @@
-const checklist = document.querySelector(".checklist");
-const progress = document.querySelector(".progress");
+import { boot } from './src/main.js';
 
-if (checklist && progress) {
-  const items = checklist.querySelectorAll('input[type="checkbox"]');
-
-  function updateProgress() {
-    const complete = Array.from(items).filter((item) => item.checked).length;
-    progress.textContent = `${complete} of ${items.length} steps complete`;
-  }
-
-  checklist.addEventListener("change", updateProgress);
-  window.addEventListener("pageshow", updateProgress);
-  updateProgress();
-}
+boot().catch((error) => {
+  console.error(error);
+  const root = document.getElementById('modal-root') ?? document.body;
+  root.innerHTML = `
+    <div class="modal-backdrop boot-error">
+      <div class="modal-card">
+        <header class="modal-head">
+          <div>
+            <h2>The desk could not open</h2>
+            <p>WebGL or a modern browser is required for the three-dimensional newsroom.</p>
+          </div>
+        </header>
+        <div class="modal-body">
+          <p class="small">${String(error?.message ?? error).replaceAll('<', '&lt;')}</p>
+          <p class="small">Try a current Chrome, Firefox, Safari or Edge build with hardware acceleration enabled, then reload.</p>
+        </div>
+      </div>
+    </div>`;
+});

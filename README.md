@@ -1,54 +1,106 @@
-# Project Template
+# The Last Broadcast Before Dawn
 
-A framework-neutral starting point for a GitHub project. It pairs an editable static site with issue forms, pull request and release checklists, test automation, and a record of what has been verified.
+**A real-time newsroom-management and live-broadcast simulation set in Calder Bay, one hour before sunrise.**
 
-## Create a repository
+You are the night editor at KBX 9, an independent television station on the south bank of the Lantern River. Through the studio window, the Meridian Quay district is still awake: a cup final is going to extra time, a lantern festival is filling the plaza, and the last metro is about to fail. Six reporters and their camera crews are on shift. You have fourteen minutes of airtime, two research seats, a finite operating budget, and twenty minutes until dawn.
 
-1. On the [template repository](https://github.com/westkitty/Project-Template), choose **Use this template → Create a new repository**. Set your project name and visibility, then clone the new repository.
-2. Customize the starter using the checklist below.
-3. Preview locally and run validation before publishing.
+Nothing on air is scripted. Every headline comes from a simulated event. Every live shot is rendered from a camera that actually exists in the city. Every witness statement is a structured claim with a fixed ground truth that you can verify, misreport, or correct.
 
-### Customize
 
-- [ ] Replace `<PROJECT_NAME>` and `<PROJECT_PURPOSE>` in the starter HTML (written there as HTML entities). Set its title, theme color, and appropriate next steps.
-- [ ] Rewrite this README for your project. Set the repository URL, owner, status, and date in [PROJECT_STATE.md](PROJECT_STATE.md).
-- [ ] Set `<SECURITY_CONTACT>` to a private reporting route and define supported versions in [SECURITY.md](SECURITY.md).
-- [ ] Review the MIT license, templates, and any tests that need to change with your project. Update the issue chooser’s documentation link if you want it to point to your repository. Keep the existing copyright and license notice with substantial portions of this template.
-- [ ] If you publish a site, set the Pages source, verify the deployment, and record its live URL and evidence.
-- [ ] If you track work in GitHub Projects, link a board using the setup guide.
+## Play
 
-## Preview and validate
+Open the hosted build: **<https://westkitty.github.io/-LAST-BROADCAST-BEFORE-DAWN/>**
 
-From the repository root with Python 3 installed:
+Or serve the repository locally — there is no build step:
 
 ```sh
-python3 -m http.server --bind 127.0.0.1 8000
+python3 -m http.server 8000 --bind 127.0.0.1
+# http://127.0.0.1:8000/?seed=4242
 ```
 
-Open <http://127.0.0.1:8000/>. Edit `index.html`, `styles.css`, or `app.js` and reload. The starter has no build step or external runtime dependency.
+A WebGL2 browser (current Chrome, Edge, Firefox or Safari) with hardware acceleration is required. `?seed=` fixes the city; every seed produces a different district, a different set of stories and a different signature moment.
 
-```sh
-python3 -m unittest discover -s tests -v
-```
+### Controls
 
-Tests use the Python standard library. If Ruby with its bundled Psych YAML parser is present, the suite also parses the workflow and issue-template YAML. Otherwise it reports that syntax check as skipped. The validation workflow runs on pushes and pull requests.
-
-## Publish to GitHub Pages
-
-In the new repository, go to **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. Pages settings are repository-level configuration. A repository created from this template needs its own source selection even though it inherits the workflow.
-
-The deployment workflow uses the repository's configured default branch instead of a hardcoded branch name. Push to that branch or select it in **Actions → Deploy GitHub Pages → Run workflow**. Verify the URL shown in the successful deployment. The [deployment guide](docs/DEPLOYMENT.md) covers the artifact contents, environment, and troubleshooting.
-
-## Documentation
-
-| File | Use |
+| Input | Action |
 | --- | --- |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Acceptance criteria, focused changes, and review |
-| [SECURITY.md](SECURITY.md) | Private reporting and supported versions |
-| [PROJECT_STATE.md](PROJECT_STATE.md) | Current status, open work, and where to resume |
-| [FEATURE_MATRIX.md](FEATURE_MATRIX.md) | Capabilities and verification status |
-| [EVIDENCE.md](EVIDENCE.md) | Reproducible validation and deployment records |
-| [Deployment](docs/DEPLOYMENT.md) | Pages settings, publishing, and live checks |
-| [GitHub Projects](docs/GITHUB_PROJECTS.md) | Board fields, views, and issue workflow |
-| [Release checklist](.github/RELEASE_CHECKLIST.md) | Checks before and after publication |
-| [MIT license](LICENSE) | License and copyright notice |
+| Drag / scroll | Orbit and zoom the newsroom or the district |
+| Click a venue in **City** | Open the story happening there |
+| `1` `2` `3` `4` | Newsroom · City · Live Wall · On Air |
+| `Space` | Pause / resume the simulation |
+| `A` | Air the next rundown segment |
+| `O` | Go off air |
+| `L` | Take the focused camera live |
+| `V` | Cycle the studio camera: anchor, floor, switchboard |
+| `Esc` | Close the current dialog |
+
+The **BRIEF** button reopens the controls and the desk economy. Speed controls run the simulation at 1×, 2× or 4×; the session is twenty minutes of simulated time regardless.
+
+## What you actually do
+
+1. **Watch the scanner.** Events begin independently and develop through stages. The wire board shows only what the city is doing, not what you should cover.
+2. **Dispatch crews.** Six persistent reporters with beats, specialties, crew, travel time and stamina move through the district. A reporter in a vehicle can originate live before arriving; the picture changes as they move.
+3. **Take feeds live.** Twenty fixed city cameras plus six reporter feeds are cached and rendered from their real positions. A live cut credits only the event that camera is actually covering.
+4. **Interview witnesses.** Three-round structured conversations surface claims. Rapport affects how much a witness will say; every claim keeps the truth it was generated with.
+5. **Verify.** Send a claim to the wire, city records, transit operations, the emergency scanner, the public feed, or your own crew. Sources are fast or careful, cheap or expensive, reliable or not. Verdicts can be wrong.
+6. **Build packages.** Select recorded clips and the fact lines you are willing to stand behind. Completeness, accuracy and relevance are computed from the actual footage and claims.
+7. **Run the rundown.** Queue live segments, tape and studio breaks; auto-roll or cut manually. Airtime is finite, the uplink costs money, and a lost signal falls back to the studio card.
+8. **Live with it.** Public trust, audience confidence, accuracy, completeness and relevance respond to what went to air. At 04:32 you get a debrief of what you covered, what you missed and what you got wrong.
+
+There is no hidden correct sequence, no puzzle solution and no mandatory editorial outcome. A quiet, accurate broadcast and a loud, messy one are both legitimate ways to reach dawn.
+
+## The simulation
+
+| System | Behaviour |
+| --- | --- |
+| District | 16 venues across one dense quay: arena, plaza, interchange, market, tower, hospital, promenade, bridge, foundry, university, relay station, courthouse, pier, gardens, broadcast house |
+| Population | Autonomous traffic, trams, ferries, crowds, birds, aircraft and venue activity driven by the simulation clock |
+| Stories | Twelve recurring families, two generated instances each, 24 events per session, each with stages, witnesses and 2–4 structured claims |
+| Signature moment | At 04:16 the arena result, the plaza gathering and the transit failure begin on the same second in three separate places — six events active at once |
+| Reporters | Six agents with persistent position, energy, beat match, interviews and dispatch history; travel uses the district street graph and takes real seconds |
+| Dialogue | Fourteen personas with temper and reliability; three-round interviews, rapport, claim revelation and soundbites |
+| Verification | Six sources, two concurrent seats, per-source latency and reliability, deterministic but fallible verdicts against immutable ground truth |
+| Clips | Cameras record notable frames automatically with caption, phase, reporter and JPEG thumbnail; packages replay those frames |
+| Broadcast | Four-layer compositor (source, lower third, ticker, bug); live 90 s, studio 45 s, package 36 s; 840 s airtime; signal-loss and uplink fallbacks |
+| Audience | Accuracy, completeness, relevance and trust sampled every four seconds; `confidence = 0.34 accuracy + 0.28 completeness + 0.24 relevance + 0.14 trust` |
+| Generation | All captions, lower thirds, ticker copy, interview answers and package scripts come from local templates and seeded RNG. No network calls, no external AI |
+
+Determinism is a design constraint: simulation code never calls `Math.random`. Given a seed, the city, events, witnesses, claims and verdicts are identical. Rendering, audio and the "new city" button may use randomness.
+
+## Architecture
+
+Pure ES modules, no bundler and no build step. Three.js r160 is vendored under `vendor/`.
+
+```
+index.html          shell and every panel
+styles.css          broadcast-graphics visual system
+app.js              module entry, boot error surface
+src/main.js         composition root and frame loop
+src/core/           seeded RNG, math and formatting
+src/sim/            world, content, event engine, reporters, dialogue, sources, clips
+src/desk/           rundown, compositor, package assembly, audience model
+src/render/         city, newsroom, camera-feed rig, textures, view
+src/ui/             DOM control surface, broadcast compositor, WebAudio desk
+tests/              Node validation suite and browser-stub smoke tests
+vendor/             three.js and its licence
+```
+
+`src/core`, `src/sim` and `src/desk` are DOM-free and Three-free, which is why the validation suite can run them in Node. The renderer owns one scene and one WebGL context: interior meshes live on layer 1, city meshes on layer 0, and the feed rig renders the same scene from 26 cached camera targets at 320×180. The on-air canvas is composited in 2D at 960×540 from those cached frames.
+
+## Validate
+
+```sh
+node --test tests/simulation.test.mjs   # 24 behavioural checks
+node tests/ui-smoke.mjs                # optional: npm install --no-save jsdom
+node tests/scene-smoke.mjs             # optional: builds city and newsroom without WebGL
+```
+
+The suite covers event independence, seed determinism, live-feed correspondence, reporter travel and recall, interview grounding, evidence immutability, package assembly, rundown playback, signal loss, airtime exhaustion, audience response and a full twenty-minute session. Results and limitations are recorded in [EVIDENCE.md](EVIDENCE.md).
+
+## Deploy
+
+The Pages workflow stages `index.html`, `styles.css`, `app.js`, `.nojekyll`, `src/` and `vendor/`, then publishes the static tree. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Credits and licence
+
+Code and content: KBX 9 project, MIT licence. [Three.js](https://threejs.org/) r160 is included under the MIT licence in `vendor/THREE-LICENSE.txt`. All city names, stations, teams, businesses and people are fictional.

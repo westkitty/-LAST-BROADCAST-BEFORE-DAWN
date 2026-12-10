@@ -12,7 +12,7 @@
 
 ## Testing
 
-<!-- Include commands, environment, results, and any failed or skipped checks. -->
+<!-- Include the seed, `node --test tests/simulation.test.mjs`, smoke tests, browser/GPU, results, and any failed or skipped checks. -->
 
 ## Screenshots or evidence
 

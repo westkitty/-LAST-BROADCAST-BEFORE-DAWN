@@ -1,27 +1,41 @@
 # Evidence
 
-Add a record when you verify a change. Capture the exact commit and target environment. Use **PASS**, **FAIL**, **BLOCKED**, or **NOT RUN**, and state the scope of each result.
+Use **PASS**, **FAIL**, **BLOCKED** or **NOT RUN**, and state the scope of each result. A result only covers what was actually executed.
 
-| Field | What to record |
+## 2026-12-10 — initial full build
+
+| Field | Record |
 | --- | --- |
-| Date | Calendar date and time zone |
-| Change | Issue, pull request, commit or release, and the behavior verified |
-| Environment | OS, runtime and browser versions, URL or fixture when relevant |
-| Commands | Exact commands and the working directory, or reproducible UI steps |
-| Result | Outcome and checks covered |
-| Artifact | Actions run, deployment URL, log, screenshot, or other reviewable evidence |
-| Known limitations | Checks outside the scope, unresolved failures, and dependencies |
+| Date | 2026-12-10 (UTC) |
+| Change | Complete simulation, newsroom UI, 3D city and newsroom, feed rig, broadcast compositor, audio, docs, workflows and tests |
+| Environment | Linux sandbox, Node 22.22.3, Python 3.13, jsdom 27 (temporary, not committed). No browser or WebGL implementation is available in this sandbox. |
+| Branch | `arena/f6f2b5d9-last-broadcast-before-dawn` from `main` `693c9028adc6c2e7a9d5fb43dd09d63f1b4bbd5e` |
 
-## Initial template evidence
+### Commands and results
 
-| Field | Initial record |
-| --- | --- |
-| Date | 2026-12-09 (America/Detroit) |
-| Change | Static starter, GitHub workflows, tests, and project guides in the commit introducing this record |
-| Environment | macOS 27.2.1, Python 3.13 and 3.15, Ruby/Psych 5.3.1, Node 26, Chrome 158, actionlint 1.7.11 |
-| Commands | `python3 -m unittest discover -s tests -v`, `actionlint`, and `node --check app.js` from the repository root. Serve the four staged site files under a repository subpath, then load the page and use Tab and Space to reach and check a setup item. |
-| Result | PASS locally. Eight tests passed with YAML parsing enabled. Both workflows passed actionlint. At 320 and 1440 pixels Chrome loaded the page and local assets, honored the motion preference, fit the viewport, and updated the checklist through keyboard input. |
-| Artifact | Starter files and tests in this commit. GitHub stores the hosted workflow runs and Pages deployment history. |
-| Known limitations | This local record covers a Chrome run with emulated viewport sizes. Capture hosted and project-board verification for each repository separately. |
+| Command | Result | Scope |
+| --- | --- | --- |
+| `node --test tests/simulation.test.mjs` | **PASS** — 24 tests, 24 passed, 0 failed, ~0.44 s | Determinism, independence, 16 venues/6 reporters/12 families/24 events, signature concurrency, camera pose correspondence, live coverage attribution, dispatch travel and recall, interview grounding, source seats and crew requirement, immutable truth, aired-claim audit, correction rules, package assembly/playback, rundown order and auto-roll, signal-loss fallback, airtime exhaustion, audience bounds/components/trust delta, full twenty-minute session |
+| `node tests/ui-smoke.mjs` | **PASS** — 0 failures | Real `index.html` + real `Simulation`/`NewsDesk`/`NewsroomUI` under jsdom with WebGL/audio stubs: every required element id exists; briefing; begin; panel rendering; story/timeline/claims/witnesses; verification; dispatch; arrival; three-round interview; package builder; live cut; audience; all four views; wall previews; all nine modals; correction control; debrief; automatic end-of-session debrief |
+| `node tests/scene-smoke.mjs` | **PASS** | `createCity` yields 732 objects, 16 pickables, 6 reporter markers; `createNewsroom` yields 67 objects; both update loops run 180 frames (90 s of simulation) without exceptions under a jsdom canvas stub |
+| Import resolution script | **PASS** — no missing relative imports | Every `src/**/*.js` and `app.js` import target exists |
+| `python3 -m http.server` + `curl` | **PASS** — 200 for `index.html`, `styles.css`, `app.js`, `src/main.js`, `vendor/three.module.min.js` | Static serving only; does not execute the page |
+| Browser load, interaction, screenshot, frame timing | **NOT RUN** | No browser/WebGL binary in the sandbox. Visual composition and GPU frame rate are unverified. |
+| Hosted Pages deployment | **PENDING** | Requires the branch to reach the default branch; the workflow builds only the default branch by design. |
 
-A repository created from this template starts with its own unverified configuration. Record the first validation run, browser preview, and any live deployment for that repository using the fields above.
+### Reproduction
+
+```sh
+node --test tests/simulation.test.mjs
+npm install --no-save --no-package-lock jsdom
+node tests/ui-smoke.mjs
+node tests/scene-smoke.mjs
+```
+
+The jsdom smoke tests intentionally skip with exit code 0 when jsdom is absent, so CI does not need the optional dependency.
+
+### What the tests prove, and what they do not
+
+They prove that the simulation, desk, evidence ledger, audience model and compositor behave as described when driven headlessly, that the DOM contract between `index.html` and `NewsroomUI` is complete, and that the Three.js scene graph can be built from the same data the game uses.
+
+They do not prove that the scene looks right on screen, that the interface fits every viewport, that WebAudio is pleasant, or that the frame rate is acceptable on a given GPU. Those remain manual checks; see the limitations in [PROJECT_STATE.md](PROJECT_STATE.md).
