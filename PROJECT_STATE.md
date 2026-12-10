@@ -6,7 +6,7 @@
 | Summary | Real-time 3D newsroom-management and live-broadcast simulation in the fictional district of Meridian Quay, Calder Bay |
 | Repository | <https://github.com/westkitty/-LAST-BROADCAST-BEFORE-DAWN> |
 | Owner | westkitty |
-| Status | Feature-complete for the twenty-minute session; audit corrections and ten performance/asset improvements landed; simulation, DOM and scene suites pass; browser visual verification pending |
+| Status | Deployed; audit corrections and ten performance/asset improvements landed; simulation, DOM and scene suites pass; browser visual verification pending |
 | Branch | `arena/5d2dcfde-last-broadcast-before-dawn` (from `main` `3951b1b`) |
 | Live URL | <https://westkitty.github.io/-LAST-BROADCAST-BEFORE-DAWN/> |
 | Last updated | 2026-12-10 |
