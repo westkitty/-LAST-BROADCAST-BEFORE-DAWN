@@ -9,6 +9,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { VENUES, VENUE_BY_ID, NEWSROOM } from '../sim/world.js';
 import { Rng } from '../core/rng.js';
+import { mergeStatic } from './merge.js';
 import { clamp, lerp } from '../core/util.js';
 import {
   glowTexture,
@@ -150,6 +151,7 @@ function buildSky(group, rng) {
     }),
   );
   sky.frustumCulled = false;
+  sky.userData.dynamic = true;
   group.add(sky);
 
   const starGeo = new THREE.BufferGeometry();
@@ -272,6 +274,7 @@ function buildRiver(builder, group) {
   river.rotation.x = -Math.PI / 2;
   river.position.set(0, -0.6, 360);
   river.name = 'river';
+  river.userData.dynamic = true;
   group.add(river);
 
   // Embankments
@@ -356,6 +359,7 @@ function buildBuildings(builder, group, rng) {
   for (let z = -390; z <= 300; z += 60) blockZs.push(z + 28);
 
   const tint = [0x2a3340, 0x243039, 0x343b45, 0x1e2a33, 0x2f3a44];
+  const buildingMaterials = new Map();
   let count = 0;
 
   for (const cz of blockZs) {
@@ -373,19 +377,33 @@ function buildBuildings(builder, group, rng) {
         let h = downtown ? rng.float(28, 92) : rng.float(12, 42);
         if (rng.chance(0.08)) h *= 1.7;
         h = Math.min(h, 138);
-        const texture = windowTextures[rng.int(0, windowTextures.length - 1)].clone();
-        texture.needsUpdate = true;
-        texture.repeat.set(Math.max(1, w / 12), Math.max(1, h / 14));
-        const materialInstance = new THREE.MeshStandardMaterial({
-          color: rng.pick(tint),
-          map: texture,
-          emissiveMap: texture,
-          emissive: 0xffffff,
-          emissiveIntensity: rng.float(0.35, 0.8),
-          roughness: 0.66,
-          metalness: 0.24,
-        });
-        const mesh = builder.add(group, builder.box, materialInstance, {
+        // Share the five window textures and bake the tiling into the UVs, so
+        // ninety buildings collapse into a couple of dozen material batches.
+        const textureIndex = rng.int(0, windowTextures.length - 1);
+        const texture = windowTextures[textureIndex];
+        const repeatX = Math.max(1, w / 12);
+        const repeatY = Math.max(1, h / 14);
+        const geometry = builder.box.clone();
+        const uv = geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i += 1) {
+          uv.setXY(i, uv.getX(i) * repeatX, uv.getY(i) * repeatY);
+        }
+        const colour = rng.pick(tint);
+        const materialKey = `${textureIndex}:${colour}`;
+        let materialInstance = buildingMaterials.get(materialKey);
+        if (!materialInstance) {
+          materialInstance = new THREE.MeshStandardMaterial({
+            color: colour,
+            map: texture,
+            emissiveMap: texture,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.6,
+            roughness: 0.66,
+            metalness: 0.24,
+          });
+          buildingMaterials.set(materialKey, materialInstance);
+        }
+        const mesh = builder.add(group, geometry, materialInstance, {
           x: cx + ox,
           y: h / 2,
           z: cz + oz,
@@ -605,6 +623,7 @@ function buildTrams(group, rng) {
     glow.scale.set(9, 9, 1);
     glow.position.y = 1.4;
     tram.add(glow);
+    tram.userData.dynamic = true;
     group.add(tram);
     trams.push({ object: tram, t: i / 4, speed: rng.float(0.008, 0.014) });
   }
@@ -643,6 +662,7 @@ function buildFerry(group) {
   );
   windows.position.y = 4.8;
   ferry.add(windows);
+  ferry.userData.dynamic = true;
   group.add(ferry);
   let offset = 0;
   return {
@@ -1238,6 +1258,7 @@ function buildEffects(group, rng) {
       new THREE.MeshBasicMaterial({ color: 0x2f7a8c, transparent: true, opacity: 0, depthWrite: false }),
     );
     sheen.rotation.x = -Math.PI / 2;
+    sheen.userData.dynamic = true;
     sheen.position.set(venue.x, 0.35, venue.z);
     group.add(sheen);
     waterSheens.set(venue.id, sheen);
@@ -1426,6 +1447,7 @@ function buildMarkers(group, reporters) {
     beam.position.y = 8;
     marker.add(beam);
     marker.position.set(0, 60, 480);
+    marker.userData.dynamic = true;
     group.add(marker);
     markers.set(def.id, marker);
   }
@@ -1439,6 +1461,7 @@ function buildSelectionRing(group) {
   );
   ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
+  ring.userData.dynamic = true;
   group.add(ring);
   return ring;
 }
@@ -1474,6 +1497,13 @@ export function createCity({ sim }) {
   const labels = buildLabels(group, VENUES);
   const markers = buildMarkers(group, sim.reporters.agents.map((agent) => agent.def));
   const selectionRing = buildSelectionRing(group);
+  // Everything reachable by an animation or a pick stays unbaked.
+  const protect = new Set([
+    selectionRing,
+    ...Object.values(fx),
+    ...Object.values(markers),
+    ...Array.from(venueGroups.values()).flatMap((entry) => entry.lights),
+  ]);
 
   // Pick targets for venue selection.
   const picks = [];
@@ -1489,6 +1519,8 @@ export function createCity({ sim }) {
   }
 
   const pickables = picks;
+  for (const pick of picks) protect.add(pick);
+  const batching = mergeStatic(group, { protect });
   let selectedVenueId = null;
 
   function updateVenueFx(state) {
@@ -1577,6 +1609,7 @@ export function createCity({ sim }) {
     pickables,
     labels,
     markers,
+    batching,
     update,
     setSelectedVenue,
     setLabelsVisible,
