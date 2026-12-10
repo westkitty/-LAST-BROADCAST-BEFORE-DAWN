@@ -724,11 +724,8 @@ export class NewsroomUI {
 
   restart(mode) {
     const url = new URL(window.location.href);
-    if (mode === 'same') {
-      url.searchParams.set('seed', String(this.seed));
-    } else {
-      url.searchParams.set('seed', String(Math.floor(Math.random() * 1_000_000_000)));
-    }
+    const seed = mode === 'same' ? this.seed : (this.seed * 1_000_003 + 1) % 1_000_000_000;
+    url.searchParams.set('seed', String(seed));
     window.location.href = url.toString();
   }
 
@@ -738,11 +735,14 @@ export class NewsroomUI {
     node.innerHTML = `<span>${esc(text)}</span>`;
     this.dom.toastRoot.appendChild(node);
     requestAnimationFrame(() => node.classList.add('show'));
-    const timer = window.setTimeout(() => {
+    const entry = { node, timer: 0 };
+    this.toasts = this.toasts.filter((item) => item.node.isConnected);
+    this.toasts.push(entry);
+    entry.timer = window.setTimeout(() => {
       node.classList.remove('show');
-      window.setTimeout(() => node.remove(), 400);
+      node.remove();
+      this.toasts = this.toasts.filter((item) => item !== entry);
     }, 4600);
-    this.toasts.push({ node, timer });
     if (this.toasts.length > 4) {
       const oldest = this.toasts.shift();
       window.clearTimeout(oldest.timer);

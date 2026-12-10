@@ -20,6 +20,8 @@ import {
 } from './textures.js';
 
 
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
 function material(color, options = {}) {
   const {
     emissive = 0x000000,
@@ -502,6 +504,7 @@ function buildTraffic(group, rng) {
   const matrix = new THREE.Matrix4();
   const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
+  const tempPosition = new THREE.Vector3();
   const headPos = headlights.geometry.attributes.position;
   const tailPos = taillights.geometry.attributes.position;
 
@@ -521,8 +524,8 @@ function buildTraffic(group, rng) {
         car.x = x;
         car.z = z;
         const angle = car.axis === 'x' ? (car.dir > 0 ? 0 : Math.PI) : (car.dir > 0 ? -Math.PI / 2 : Math.PI / 2);
-        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-        matrix.compose(new THREE.Vector3(x, 1.1, z), quaternion, scale);
+        quaternion.setFromAxisAngle(Y_AXIS, angle);
+        matrix.compose(tempPosition.set(x, 1.1, z), quaternion, scale);
         bodies.setMatrixAt(index, matrix);
         const forward = car.axis === 'x' ? car.dir * 2.1 : 0;
         const forwardZ = car.axis === 'z' ? car.dir * 2.1 : 0;
@@ -538,8 +541,8 @@ function buildTraffic(group, rng) {
       bridgeCars.forEach((car, index) => {
         car.offset = (car.offset + car.speed * dt * car.dir + 120) % 120;
         const z = 320 + car.offset;
-        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), car.dir > 0 ? Math.PI : 0);
-        matrix.compose(new THREE.Vector3(car.lane, 10.4, z), quaternion, scale);
+        quaternion.setFromAxisAngle(Y_AXIS, car.dir > 0 ? Math.PI : 0);
+        matrix.compose(tempPosition.set(car.lane, 10.4, z), quaternion, scale);
         bridgeBodies.setMatrixAt(index, matrix);
       });
       bridgeBodies.instanceMatrix.needsUpdate = true;
@@ -1078,15 +1081,17 @@ function buildCrowd(group, rng) {
   const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3();
   const position = new THREE.Vector3();
+  const activity = new Map();
+  const venueIndex = new Map();
 
   return {
     update(sim, time, dt) {
-      const activity = new Map();
+      activity.clear();
       for (const venue of venues) {
         const state = sim.venueActivity(venue.id);
         activity.set(venue.id, clamp(state.crowd * 0.95 + 0.08, 0, 1));
       }
-      const venueIndex = new Map();
+      venueIndex.clear();
       for (const base of bases) {
         const idx = venueIndex.get(base.venueId) ?? 0;
         venueIndex.set(base.venueId, idx + 1);
@@ -1100,7 +1105,7 @@ function buildCrowd(group, rng) {
           position.set(base.x + wander, 0.9 + Math.abs(Math.sin(time * 2 + base.bob)) * 0.12, base.z + Math.cos(time * base.speed * 0.7 + base.bob) * 1.4);
           scale.set(base.scale, base.scale, base.scale);
         }
-        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), base.bob + time * 0.1);
+        quaternion.setFromAxisAngle(Y_AXIS, base.bob + time * 0.1);
         matrix.compose(position, quaternion, scale);
         mesh.setMatrixAt(base.index, matrix);
       }
@@ -1110,6 +1115,9 @@ function buildCrowd(group, rng) {
 }
 
 function buildEffects(group, rng) {
+  // A private stream keeps spark timing reproducible instead of reading the
+  // global Math.random from a hot render loop.
+  const sparkRng = new Rng(0x9e3779b9);
   // Smoke and fire
   const smokeCount = 260;
   const smokePositions = new Float32Array(smokeCount * 3);
@@ -1312,17 +1320,17 @@ function buildEffects(group, rng) {
 
       if (sparkVenue) {
         sparkMat.opacity = 0.9;
-        if (Math.random() < dt * 3.2 * clamp(sparkLevel, 0, 1)) {
+        if (sparkRng.chance(dt * 3.2 * clamp(sparkLevel, 0, 1))) {
           const spark = sparks.find((entry) => !entry.active);
           if (spark) {
             spark.active = true;
-            spark.x = sparkVenue.x + (Math.random() - 0.5) * 50;
-            spark.y = 24 + Math.random() * 26;
-            spark.z = sparkVenue.z + (Math.random() - 0.5) * 40;
-            spark.vx = (Math.random() - 0.5) * 28;
-            spark.vy = 10 + Math.random() * 26;
-            spark.vz = (Math.random() - 0.5) * 28;
-            spark.life = 1.4 + Math.random();
+            spark.x = sparkVenue.x + sparkRng.float(-25, 25);
+            spark.y = sparkRng.float(24, 50);
+            spark.z = sparkVenue.z + sparkRng.float(-20, 20);
+            spark.vx = sparkRng.float(-14, 14);
+            spark.vy = sparkRng.float(10, 36);
+            spark.vz = sparkRng.float(-14, 14);
+            spark.life = sparkRng.float(1.4, 2.4);
           }
         }
       }

@@ -21,8 +21,17 @@ function readSeed() {
   return Math.floor(Math.random() * 1_000_000_000);
 }
 
+function pinSeed(seed) {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('seed') === String(seed)) return;
+  url.searchParams.set('seed', String(seed));
+  window.history.replaceState(null, '', url);
+}
+
 export async function boot() {
   const seed = readSeed();
+  // Every night is reproducible: the chosen seed lives in the address bar.
+  pinSeed(seed);
   const sim = new Simulation({ seed });
   const desk = new NewsDesk({ sim, seed });
 
