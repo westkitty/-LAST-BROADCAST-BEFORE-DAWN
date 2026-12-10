@@ -80,7 +80,12 @@ export class CityView {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.pixelRatio = this.basePixelRatio;
+    this.frameAverage = 1 / 60;
+    this.qualityTimer = 0;
+    this.quality = 'HIGH';
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -213,6 +218,29 @@ export class CityView {
     }, { passive: false });
   }
 
+  applyPixelRatio(ratio) {
+    this.pixelRatio = clamp(ratio, 0.7, this.basePixelRatio);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.quality = this.pixelRatio >= this.basePixelRatio - 0.01
+      ? 'HIGH'
+      : this.pixelRatio >= 0.9
+        ? 'BALANCED'
+        : 'LOW';
+  }
+
+  adaptQuality(dt) {
+    this.frameAverage = lerp(this.frameAverage, dt, 0.05);
+    this.qualityTimer += dt;
+    if (this.qualityTimer < 1.5) return;
+    this.qualityTimer = 0;
+    if (this.frameAverage > 0.028 && this.pixelRatio > 0.7) {
+      this.applyPixelRatio(this.pixelRatio - 0.15);
+    } else if (this.frameAverage < 0.019 && this.pixelRatio < this.basePixelRatio) {
+      this.applyPixelRatio(this.pixelRatio + 0.1);
+    }
+  }
+
   resize() {
     const parent = this.canvas.parentElement ?? this.canvas;
     const width = Math.max(1, parent.clientWidth);
@@ -307,6 +335,7 @@ export class CityView {
     this.selectedVenueId = selectedVenueId;
     this.time += dt;
     if (this.contextLost) return;
+    this.adaptQuality(dt);
     const sim = this.sim;
     const progress = clamp(sim.t / sim.duration);
 
@@ -330,7 +359,11 @@ export class CityView {
 
     const currentItem = this.desk.compositor.current;
     const onAirFeed = currentItem?.kind === 'live' ? currentItem.feedId : null;
-    this.feedRig.update(dt, { priorityFeed: mode === 'feed' ? focusFeed : onAirFeed, mode });
+    this.feedRig.update(dt, {
+      priorityFeed: mode === 'feed' ? focusFeed : onAirFeed,
+      mode,
+      quality: this.quality,
+    });
 
     const visible = mode !== 'wall' && mode !== 'air';
     this.canvas.style.opacity = visible ? '1' : '0';

@@ -257,8 +257,10 @@ export class FeedRig {
     return this.studioCanvas;
   }
 
-  update(dt, { priorityFeed = null, mode = 'newsroom' } = {}) {
+  update(dt, { priorityFeed = null, mode = 'newsroom', quality = 'HIGH' } = {}) {
     this.time += dt;
+    const low = quality === 'LOW';
+    this.readRate = low ? 8 : 12;
     this.readCredits = Math.min(this.maxReadCredits, this.readCredits + dt * this.readRate);
     const feeds = this.sim.feedList(this.sim.t);
     const available = feeds.filter((feed) => feed.available);
@@ -286,7 +288,7 @@ export class FeedRig {
 
     // The studio camera only feeds the on-air canvas; keep it warm while the
     // compositor is visible and cheap to maintain when it is not.
-    const studioInterval = mode === 'air' ? 0.12 : 0.6;
+    const studioInterval = mode === 'air' ? (low ? 0.18 : 0.12) : (low ? 0.9 : 0.6);
     if (this.time - this.lastStudio > studioInterval) {
       this.renderStudio();
       if (this.time - this.lastStudioRead > studioInterval + 0.03) this.readStudio();
@@ -296,7 +298,7 @@ export class FeedRig {
     // on-air view is open, those surfaces request their own frames on demand,
     // so the background renderer stays out of the way.
     const background = mode !== 'wall' && mode !== 'air';
-    if (background && this.order.length && this.time - this.lastRotation > 0.24) {
+    if (background && this.order.length && this.time - this.lastRotation > (low ? 0.4 : 0.24)) {
       this.lastRotation = this.time;
       const feedId = this.order[this.rotation % this.order.length];
       this.rotation += 1;
