@@ -50,7 +50,13 @@ const desk = new NewsDesk({ sim, seed: 99 });
 const city = createCity({ sim });
 const newsroom = createNewsroom({ getFeedTexture: () => null });
 
-assert.ok(city.group.children.length > 500, `city has only ${city.group.children.length} objects`);
+assert.ok(city.group.children.length > 80, `city has only ${city.group.children.length} objects`);
+let drawCalls = 0;
+city.group.traverse((object) => {
+  if (object.isMesh || object.isSprite || object.isPoints || object.isLine) drawCalls += 1;
+});
+assert.ok(drawCalls < 220, `city still needs ${drawCalls} draw calls`);
+assert.ok(city.batching.batches < 60, `static batching produced ${city.batching.batches} batches`);
 assert.equal(city.pickables.length, 16, 'every venue needs a pick target');
 assert.equal(city.markers.size, 6, 'six reporter markers');
 assert.ok(newsroom.group.children.length > 40, `newsroom has only ${newsroom.group.children.length} objects`);
@@ -63,6 +69,6 @@ for (let frame = 0; frame < 180; frame += 1) {
 }
 
 assert.ok(sim.t >= 90, 'simulation did not advance during scene updates');
-assert.ok(city.group.children.length > 500, 'city lost objects during update');
+assert.ok(city.group.children.length > 80, 'city lost objects during update');
 
-console.log(`scene-smoke: PASS — city ${city.group.children.length} objects, 16 pickables, 6 markers; newsroom ${newsroom.group.children.length} objects; 180 update frames`);
+console.log(`scene-smoke: PASS — city ${city.group.children.length} objects / ${drawCalls} draw calls, 16 pickables, 6 markers; newsroom ${newsroom.group.children.length} objects; 180 update frames`);

@@ -4,7 +4,7 @@ Status: **Verified** means covered by an automated check in this repository. **R
 
 | Requirement | Status | Implementation | Verification |
 | --- | --- | --- | --- |
-| One dense fictional district | Ready | `src/sim/world.js` (16 venues), `src/render/city.js` | `scene-smoke.mjs`: 732 objects, 16 pickables; venue/feed tests |
+| One dense fictional district | Ready | `src/sim/world.js` (16 venues), `src/render/city.js` | `scene-smoke.mjs`: 138 objects / 183 draw calls, 16 pickables; venue/feed tests |
 | Autonomous inhabitants and traffic | Ready | `city.js` instanced cars, trams, ferries, crowds, birds, aircraft; seeded `rng` | `node --test`: deterministic seeds |
 | Businesses, venues, gatherings | Ready | Venue kinds, `venueActivity`, 12 event families | `simulation.test.mjs` family coverage |
 | Simultaneous developing events | Verified | `Simulation.buildEvents`, stage timeline | Signature test: 3 events at 04:16, ≥3 concurrent |

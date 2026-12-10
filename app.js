@@ -1,6 +1,9 @@
 import { boot } from './src/main.js';
 
-boot().catch((error) => {
+const dismissSplash = () => document.getElementById('boot-splash')?.remove();
+
+boot().then(dismissSplash).catch((error) => {
+  dismissSplash();
   console.error(error);
   const root = document.getElementById('modal-root') ?? document.body;
   root.innerHTML = `
@@ -13,7 +16,7 @@ boot().catch((error) => {
           </div>
         </header>
         <div class="modal-body">
-          <p class="small">${String(error?.message ?? error).replaceAll('<', '&lt;')}</p>
+          <p class="small">${String(error?.message ?? error).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>
           <p class="small">Try a current Chrome, Firefox, Safari or Edge build with hardware acceleration enabled, then reload.</p>
         </div>
       </div>

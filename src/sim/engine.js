@@ -62,7 +62,6 @@ export class EvidenceLedger {
         heard: false,
         firstHeardAt: null,
         cleared: false,
-        airedCount: 0,
       });
     }
     return this.entries.get(claim.id);
@@ -168,7 +167,6 @@ export class Simulation {
       verifications: 0,
       interviews: 0,
       claimsHeard: 0,
-      clipsRecorded: 0,
       peakConcurrent: 0,
     };
     this.signature = {
@@ -176,7 +174,9 @@ export class Simulation {
       reached: false,
       eventIds: this.events.filter((event) => event.signature).map((event) => event.id),
     };
-    this.feedCache = new Map();
+    this._feedListCache = null;
+    this._activeEventsCache = null;
+    this._venueActivityCache = new Map();
     this._frameProvider = null;
     this._lastFeedList = null;
     this._scannerTimer = 0;
@@ -271,7 +271,6 @@ export class Simulation {
         status: 'unknown',
         heard: false,
         checks: [],
-        airedCount: 0,
       }));
       const stages = template.stages.map((stage) => ({
         ...stage,
@@ -416,6 +415,9 @@ export class Simulation {
     if (this.ended || this.paused) return;
     const step = Math.max(0, Math.min(dt, 0.5));
     this.t = Math.min(this.duration, this.t + step);
+    this._feedListCache = null;
+    this._activeEventsCache = null;
+    this._venueActivityCache?.clear();
     this.resources = Math.min(this.resourcesMax, this.resources + step * this.resourceRate);
     this.reporters.update(this.t, step);
     this.updateEvents();
@@ -482,16 +484,11 @@ export class Simulation {
       importance: event.importance,
       phase: stage.phase,
       stageLabel: stage.label,
-      read: false,
       signature: event.signature,
       line: scannerLine(event, { clock: this.t }),
     };
     this.scanner.unshift(entry);
     this.scanner = this.scanner.slice(0, 60);
-  }
-
-  markScannerRead() {
-    for (const entry of this.scanner) entry.read = true;
   }
 
   /* ------------------------------------------------------------------ */
@@ -523,7 +520,11 @@ export class Simulation {
   }
 
   activeEvents(now = this.t) {
-    return this.events.filter((event) => event.start <= now && now < event.end);
+    const cacheable = now === this.t;
+    if (cacheable && this._activeEventsCache) return this._activeEventsCache;
+    const events = this.events.filter((event) => event.start <= now && now < event.end);
+    if (cacheable) this._activeEventsCache = events;
+    return events;
   }
 
   upcomingEvents(now = this.t, window = 120) {
@@ -557,6 +558,12 @@ export class Simulation {
 
   /** What the city is visibly doing at a place, used by the renderer. */
   venueActivity(placeId, now = this.t) {
+    const cacheable = now === this.t;
+    if (cacheable) {
+      this._venueActivityCache ??= new Map();
+      const cached = this._venueActivityCache.get(placeId);
+      if (cached) return cached;
+    }
     const events = this.eventsAt(placeId, now);
     const activity = {
       placeId,
@@ -590,6 +597,7 @@ export class Simulation {
     }
     const agent = this.reporters.agents.find((entry) => entry.onScene && entry.placeId === placeId);
     if (agent) activity.reporter = agent.snapshot(now);
+    if (cacheable) this._venueActivityCache.set(placeId, activity);
     return activity;
   }
 
@@ -608,12 +616,13 @@ export class Simulation {
   noteClaimHeard(claimId, label, reporterName) {
     const claim = this.claimById(claimId);
     if (!claim) return null;
+    const alreadyHeard = this.ledger.entries.get(claimId)?.heard === true;
     this.ledger.noteHeard(claim, { label, reporter: reporterName, at: this.t });
     claim.heard = true;
     if (!claim.heardFrom) claim.heardFrom = [];
     if (label && !claim.heardFrom.includes(label)) claim.heardFrom.push(label);
     claim.status = this.ledger.statusOf(claimId);
-    this.stats.claimsHeard += 1;
+    if (!alreadyHeard) this.stats.claimsHeard += 1;
     return claim;
   }
 
@@ -745,10 +754,13 @@ export class Simulation {
   }
 
   feedList(now = this.t) {
+    const cacheable = now === this.t;
+    if (cacheable && this._feedListCache) return this._feedListCache;
     const feeds = CITY_CAMERAS.map((camera) => this.staticFeed(camera, now));
     for (const agent of this.reporters.agents) {
       feeds.push(this.reporterFeed(agent, now));
     }
+    if (cacheable) this._feedListCache = feeds;
     return feeds;
   }
 
@@ -783,8 +795,7 @@ export class Simulation {
   dispatchCost(reporterId, placeId) {
     const agent = this.reporters.get(reporterId);
     if (!agent) return Infinity;
-    const eta = travelSeconds(agent.placeId, placeId) ?? 50;
-    return 4 + Math.round(eta / 10);
+    return 4 + Math.round(agent.etaTo(placeId, this.t) / 10);
   }
 
   dispatchReporter(reporterId, placeId, eventId = null) {

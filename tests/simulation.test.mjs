@@ -473,6 +473,19 @@ test('airing a known false claim costs trust; a correction returns some', () => 
   assert.equal(desk.audience.corrections, 1);
 });
 
+test('frame-scoped queries are reused within a tick and cleared on the next', () => {
+  const { sim } = make();
+  const feeds = sim.feedList();
+  assert.equal(sim.feedList(), feeds, 'feedList rebuilt inside one tick');
+  const active = sim.activeEvents();
+  assert.equal(sim.activeEvents(), active, 'activeEvents rebuilt inside one tick');
+  const plaza = sim.venueActivity('plaza');
+  assert.equal(sim.venueActivity('plaza'), plaza, 'venueActivity rebuilt inside one tick');
+  sim.update(0.5);
+  assert.notEqual(sim.feedList(), feeds, 'feedList survived a simulation tick');
+  assert.notEqual(sim.venueActivity('plaza'), plaza, 'venueActivity survived a simulation tick');
+});
+
 /* ------------------------------------------------------------------------ */
 /* full session                                                            */
 /* ------------------------------------------------------------------------ */
@@ -493,4 +506,270 @@ test('a twenty-minute session ends with the city still independent', () => {
   assert.ok(summary.feeds === 26);
   assert.ok(summary.concurrentPeak >= 3, 'signature concurrency was never observed');
   assert.ok(desk.summary().coverage.length === 24);
+});
+
+
+/* ------------------------------------------------------------------------ */
+/* crew routing, dispatch economics and desk accounting                    */
+/* ------------------------------------------------------------------------ */
+
+test('a crew reassigned from a scene keeps its route instead of snapping home', () => {
+  const { sim } = make();
+  const agent = sim.reporters.get('raman');
+  sim.dispatchReporter('raman', 'plaza');
+  for (let i = 0; i < 400 && agent.state !== 'scene'; i += 1) sim.update(0.5);
+  assert.equal(agent.state, 'scene');
+  const fromX = agent.x;
+  const fromZ = agent.z;
+  const result = sim.dispatchReporter('raman', 'arena');
+  assert.equal(result.ok, true);
+  sim.update(0.1);
+  assert.equal(agent.state, 'enroute');
+  const moved = Math.hypot(agent.x - fromX, agent.z - fromZ);
+  assert.ok(moved < 25, `crew teleported ${moved.toFixed(1)}m in one tick`);
+  const toBase = Math.hypot(agent.x - 0, agent.z - 470);
+  assert.ok(toBase > 150, `crew jumped back to Broadcast House (${toBase.toFixed(1)}m away)`);
+});
+
+test('recalling a crew mid-journey takes real time and keeps them on the map', () => {
+  const { sim } = make();
+  const agent = sim.reporters.get('raman');
+  sim.dispatchReporter('raman', 'plaza');
+  for (let i = 0; i < 6; i += 1) sim.update(0.5);
+  const fromX = agent.x;
+  const fromZ = agent.z;
+  const recalled = sim.recallReporter('raman');
+  assert.equal(recalled.ok, true);
+  assert.ok(recalled.eta > 5, `recall ETA was ${recalled.eta}s`);
+  sim.update(0.1);
+  assert.equal(agent.state, 'returning');
+  assert.ok(agent.remaining(sim.t) > 0, 'crew arrived home instantly');
+  assert.ok(Math.hypot(agent.x - fromX, agent.z - fromZ) < 25, 'crew teleported on recall');
+});
+
+test('dispatch cost follows the speed-adjusted ETA', () => {
+  const { sim } = make();
+  const slow = sim.reporters.get('okafor');
+  const fast = sim.reporters.get('raman');
+  const slowCost = sim.dispatchCost('okafor', 'arena');
+  const fastCost = sim.dispatchCost('raman', 'arena');
+  assert.ok(slowCost >= fastCost, `slow crew quoted ${slowCost}, fast ${fastCost}`);
+  assert.equal(slowCost, 4 + Math.round(slow.etaTo('arena', sim.t) / 10));
+  assert.equal(fastCost, 4 + Math.round(fast.etaTo('arena', sim.t) / 10));
+});
+
+test('bestFor ranks the strongest crew first', () => {
+  const { sim } = make();
+  const event = sim.events.find((entry) => entry.placeId === 'plaza');
+  const scores = sim.reporters.agents
+    .map((agent) => ({ short: agent.short, score: sim.reporters.score(agent, 'plaza', event) }))
+    .sort((a, b) => b.score - a.score);
+  assert.equal(sim.reporters.bestFor('plaza', event).short, scores[0].short);
+});
+
+test('a full rundown cannot charge for or create an unqueued package', () => {
+  const { sim, desk } = make();
+  const event = sim.events[0];
+  sim.recorder.clips.push({
+    id: 'clip-test',
+    eventId: event.id,
+    placeId: event.placeId,
+    phase: event.stages[0].phase,
+    reporterId: null,
+    reporterName: null,
+    caption: 'Test clip',
+    clockLabel: '04:12:00',
+    frames: [],
+    quality: 0.8,
+  });
+  for (let i = 0; i < 10; i += 1) desk.queueStudio();
+  const before = sim.resources;
+  const result = desk.craftPackage({ clipIds: ['clip-test'], claimIds: [] });
+  assert.equal(result.ok, false);
+  assert.equal(sim.resources, before, 'ops were spent on a package that never queued');
+  assert.equal(desk.packages.length, 0, 'orphan package was recorded');
+});
+
+test('package editing cannot be bought with an empty budget', () => {
+  const { sim, desk } = make();
+  const event = sim.events[0];
+  sim.recorder.clips.push({
+    id: 'clip-free',
+    eventId: event.id,
+    placeId: event.placeId,
+    phase: event.stages[0].phase,
+    reporterId: null,
+    reporterName: null,
+    caption: 'Test clip',
+    clockLabel: '04:12:00',
+    frames: [],
+    quality: 0.8,
+  });
+  sim.resources = 0;
+  const result = desk.craftPackage({ clipIds: ['clip-free'], claimIds: [] });
+  assert.equal(result.ok, false);
+  assert.equal(desk.packages.length, 0);
+});
+
+test('a correction while off air actually cuts to air', () => {
+  const { sim, desk } = make();
+  const feed = sim.feedList().find((entry) => entry.available && entry.subjectEventId);
+  assert.ok(feed, 'no live feed at the cold open');
+  const claim = sim.eventById(feed.subjectEventId).claims[0];
+  claim.status = 'refuted';
+  const cut = desk.cutToFeed(feed.id, { claimIds: [claim.id] });
+  assert.equal(cut.ok, true);
+  desk.offAir();
+  assert.equal(desk.onAir, false);
+  const correction = desk.issueCorrection(claim.id);
+  assert.equal(correction.ok, true);
+  assert.equal(desk.onAir, true, 'correction was queued instead of aired');
+  assert.equal(desk.compositor.current.kind, 'correction');
+});
+
+test('verification history never forgets a working request', () => {
+  const { sim } = make();
+  const verification = sim.verification;
+  verification.requests = [];
+  for (let i = 0; i < 90; i += 1) {
+    verification.requests.push({
+      id: `old-${i}`,
+      status: 'complete',
+      resolveAt: -100,
+      startedAt: -100,
+      duration: 1,
+    });
+  }
+  const running = {
+    id: 'running', status: 'running', resolveAt: 1e9, startedAt: 0, duration: 10,
+  };
+  const queued = {
+    id: 'queued', status: 'queued', resolveAt: null, startedAt: null, duration: 10,
+  };
+  verification.requests.push(running, queued);
+  verification.update(0);
+  assert.ok(verification.requests.includes(running), 'running request was pruned');
+  assert.ok(verification.requests.includes(queued), 'queued request was pruned');
+  assert.ok(verification.requests.length <= 82, 'history was not bounded');
+});
+
+test('a clip frame can receive its JPEG after the simulation tick', () => {
+  const { sim } = make();
+  const slots = [];
+  sim.attachFrameProvider(() => {
+    const slot = { image: null, resolve: null };
+    slots.push(slot);
+    return slot;
+  });
+  const feed = sim.feedList().find((entry) => entry.available && entry.subjectEventId);
+  const event = sim.eventById(feed.subjectEventId);
+  const clip = sim.recorder.startClip(feed, event, sim.t);
+  assert.equal(clip.id, 'clip-1', 'clip ids should be one-based');
+  assert.equal(clip.frames.length, 1);
+  assert.equal(clip.frames[0].image, null, 'frame invented an image before encoding');
+  assert.equal(clip.frames[0].pending, true, 'frame should be pending');
+  assert.equal(typeof slots[0].resolve, 'function', 'slot has no resolver');
+  slots[0].resolve('data:image/jpeg;base64,AAAA');
+  assert.equal(clip.frames[0].image, 'data:image/jpeg;base64,AAAA');
+  assert.equal(clip.frames[0].pending, false);
+  assert.equal(clip.thumb, 'data:image/jpeg;base64,AAAA');
+});
+
+test('a lost signal records the feed that was lost', () => {
+  const { sim, desk } = make();
+  const feed = sim.feedList().find((entry) => entry.available);
+  assert.ok(feed, 'no available feed');
+  const cut = desk.cutToFeed(feed.id);
+  assert.equal(cut.ok, true);
+  const original = sim.feedById.bind(sim);
+  sim.feedById = (id) => (id === feed.id ? null : original(id));
+  sim.update(0.5);
+  desk.update(0.5);
+  const lost = desk.compositor.cuts.filter((entry) => entry.reason === 'signal-lost').at(-1);
+  assert.ok(lost, 'signal loss was not recorded');
+  assert.equal(lost.feedId, feed.id, 'lost feed id was dropped');
+  desk.offAir();
+});
+
+test('cutting with a different claim set does not mutate the stored package', () => {
+  const { sim, desk } = make();
+  const pkg = {
+    id: 'pkg-test',
+    clipIds: ['clip-fake'],
+    eventId: null,
+    eventIds: [],
+    claimIds: ['original'],
+    title: 'Test package',
+    clips: [],
+    clockLabel: '04:00:00',
+    duration: 20,
+  };
+  const result = desk.cutToPackage(pkg, { claimIds: ['replacement'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(pkg.claimIds, ['original'], 'stored package was mutated');
+  desk.offAir();
+});
+
+test('disposing the desk releases every queued clip hold', () => {
+  const { sim, desk } = make();
+  sim.recorder.pin(['clip-hold']);
+  desk.rundown.push({
+    id: 'seg-test', kind: 'package', clipIds: ['clip-hold'], clipsReleased: false,
+  });
+  desk.dispose();
+  assert.equal(sim.recorder.pinned.has('clip-hold'), false, 'clip hold leaked');
+});
+
+test('verification request ids start at v1', () => {
+  const { sim } = make();
+  const claim = sim.events[0].claims[0];
+  const source = SOURCES.find((entry) => !entry.requiresScene) ?? SOURCES[0];
+  const result = sim.requestVerification(claim.id, source.id);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.request.id, 'v1');
+});
+
+test('an exhausted crew recovers before walking home', () => {
+  const { sim } = make();
+  const agent = sim.reporters.get('raman');
+  agent.state = 'scene';
+  agent.placeId = 'plaza';
+  agent.energy = 10;
+  sim.update(0.1);
+  assert.equal(agent.state, 'exhausted');
+  assert.equal(sim.dispatchReporter('raman', 'arena').ok, false, 'exhausted crew accepted a dispatch');
+  for (let i = 0; i < 200 && agent.state === 'exhausted'; i += 1) sim.update(0.5);
+  assert.equal(agent.state, 'returning', 'crew never recovered');
+});
+
+test('a failed uplink falls back and then resumes the rundown', () => {
+  const { sim, desk } = make();
+  const feed = sim.feedList().find((entry) => entry.available);
+  assert.equal(desk.cutToFeed(feed.id).ok, true);
+  desk.queueStudio({ title: 'Backup studio' });
+  sim.resources = 0;
+  for (let i = 0; i < 8; i += 1) { sim.update(0.5); desk.update(0.5); }
+  const fallback = desk.compositor.current;
+  assert.ok(fallback, 'no fallback segment');
+  assert.equal(fallback.kind, 'studio');
+  const fallbackId = fallback.id;
+  for (let i = 0; i < 120 && desk.compositor.current?.id === fallbackId; i += 1) {
+    sim.resources = Math.max(sim.resources, 1);
+    sim.update(0.5);
+    desk.update(0.5);
+  }
+  assert.notEqual(desk.compositor.current?.id, fallbackId, 'rundown stalled after the uplink failure');
+});
+
+test('clip holds are reference counted and released', () => {
+  const { sim } = make();
+  const recorder = sim.recorder;
+  recorder.pin(['clip-a', 'clip-b']);
+  recorder.pin(['clip-a']);
+  assert.equal(recorder.pinned.has('clip-a'), true);
+  recorder.release(['clip-a']);
+  assert.equal(recorder.pinned.has('clip-a'), true, 'shared hold was released too early');
+  recorder.release(['clip-a', 'clip-b']);
+  assert.equal(recorder.pinned.has('clip-a'), false);
+  assert.equal(recorder.pinned.has('clip-b'), false);
 });

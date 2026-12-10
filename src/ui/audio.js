@@ -12,6 +12,8 @@ export class NewsroomAudio {
     this.hum = null;
     this.started = false;
     this.tickerTimer = null;
+    this.timers = new Set();
+    this.noiseBuffer = null;
   }
 
   ensure() {
@@ -53,20 +55,16 @@ export class NewsroomAudio {
       osc.start();
     }
 
-    // Air / tape noise.
-    const frames = ctx.sampleRate * 2;
-    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < frames; i += 1) data[i] = (Math.random() * 2 - 1) * 0.35;
+    // Air / tape noise. One shared buffer serves ambience and every sweep.
     const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = this.noise();
     noise.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = 640;
     filter.Q.value = 0.7;
     const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.08;
+    noiseGain.gain.value = 0.028;
     noise.connect(filter);
     filter.connect(noiseGain);
     noiseGain.connect(bus);
@@ -75,13 +73,34 @@ export class NewsroomAudio {
     // Occasional teletype.
     const schedule = () => {
       if (!this.enabled) {
-        this.tickerTimer = window.setTimeout(schedule, 4000);
+        this.later(schedule, 4000);
         return;
       }
       this.blip({ freq: 1300 + Math.random() * 500, duration: 0.03, gain: 0.016, type: 'square' });
-      this.tickerTimer = window.setTimeout(schedule, 1800 + Math.random() * 5200);
+      this.later(schedule, 1800 + Math.random() * 5200);
     };
-    this.tickerTimer = window.setTimeout(schedule, 1600);
+    this.later(schedule, 1600);
+  }
+
+  noise() {
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const ctx = this.ensure();
+    if (!ctx) return null;
+    const frames = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frames; i += 1) data[i] = Math.random() * 2 - 1;
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  later(fn, ms) {
+    const id = window.setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, ms);
+    this.timers.add(id);
+    return id;
   }
 
   setEnabled(enabled) {
@@ -125,14 +144,14 @@ export class NewsroomAudio {
 
   alert() {
     this.blip({ freq: 980, duration: 0.09, gain: 0.06, type: 'triangle' });
-    window.setTimeout(() => this.blip({ freq: 1320, duration: 0.11, gain: 0.055, type: 'triangle' }), 110);
+    this.later(() => this.blip({ freq: 1320, duration: 0.11, gain: 0.055, type: 'triangle' }), 110);
   }
 
   sting() {
     const ctx = this.ensure();
     if (!ctx || !this.enabled) return;
     for (const [freq, delay] of [[174.6, 0], [261.6, 0.03], [349.2, 0.06]]) {
-      window.setTimeout(() => this.blip({ freq, duration: 0.35, gain: 0.045, type: 'sine' }), delay * 1000);
+      this.later(() => this.blip({ freq, duration: 0.35, gain: 0.045, type: 'sine' }), delay * 1000);
     }
     this.noiseSweep({ duration: 0.3, gain: 0.035, from: 2400, to: 400 });
   }
@@ -140,23 +159,22 @@ export class NewsroomAudio {
   noiseSweep({ duration = 0.35, gain = 0.05, from = 3000, to = 300 } = {}) {
     const ctx = this.ensure();
     if (!ctx || !this.enabled) return;
-    const frames = Math.floor(ctx.sampleRate * duration);
-    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < frames; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
     const source = ctx.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = this.noise();
+    source.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(from, ctx.currentTime);
     filter.frequency.exponentialRampToValueAtTime(to, ctx.currentTime + duration);
     filter.Q.value = 1.2;
     const envelope = ctx.createGain();
-    envelope.gain.value = gain;
+    envelope.gain.setValueAtTime(gain, ctx.currentTime);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
     source.connect(filter);
     filter.connect(envelope);
     envelope.connect(this.master);
     source.start();
+    source.stop(ctx.currentTime + duration + 0.02);
   }
 
   cut() {
@@ -183,11 +201,20 @@ export class NewsroomAudio {
 
   verify() {
     this.blip({ freq: 1100, duration: 0.06, gain: 0.03, type: 'triangle' });
-    window.setTimeout(() => this.blip({ freq: 1650, duration: 0.08, gain: 0.025, type: 'triangle' }), 90);
+    this.later(() => this.blip({ freq: 1650, duration: 0.08, gain: 0.025, type: 'triangle' }), 90);
   }
 
   dispose() {
-    if (this.tickerTimer) window.clearTimeout(this.tickerTimer);
+    this.enabled = false;
+    for (const id of this.timers) window.clearTimeout(id);
+    this.timers.clear();
+    this.tickerTimer = null;
+    this.noiseBuffer = null;
     this.ctx?.close?.();
+    this.ctx = null;
+    this.master = null;
+    this.ambient = null;
+    this.hum = null;
+    this.started = false;
   }
 }

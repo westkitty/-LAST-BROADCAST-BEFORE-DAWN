@@ -262,6 +262,9 @@ check('structured interview opens and answers three rounds', () => {
   window.document.querySelector('[data-action="wrap-interview"]').click();
   assert(ui.interview === null, 'interview not cleared');
   assert(sim.quotes.length > 0, 'no quotes logged');
+  const logged = Array.from(window.document.querySelectorAll('.toast'))
+    .filter((toast) => toast.textContent.includes('Interview logged'));
+  assert(logged.length === 1, `interview logged ${logged.length} times`);
 });
 
 /* --- package ----------------------------------------------------------- */
@@ -422,6 +425,59 @@ check('debrief opens automatically when the clock expires', () => {
   assert(sim.ended === true, 'session did not end');
   assert(ui.modal === 'debrief', 'debrief did not open');
   assert(ui.paused === true, 'session not paused at dawn');
+});
+
+/* --- interaction hygiene ------------------------------------------------ */
+
+console.log('interaction');
+check('Space on a focused control does not toggle the clock', () => {
+  const was = ui.paused;
+  const button = window.document.getElementById('btn-audio');
+  button.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  assert(ui.paused === was, 'Space double-fired on a focused button');
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  assert(ui.paused === !was, 'Space stopped toggling the clock outside controls');
+  ui.paused = was;
+});
+check('the wall requests full-resolution cached frames', () => {
+  ui.setMode('wall');
+  const canvas = window.document.querySelector('#wall-grid .wall-tile canvas');
+  assert(canvas, 'no wall tile canvas');
+  assert(canvas.width === 320 && canvas.height === 180, `wall tile is ${canvas.width}x${canvas.height}`);
+});
+check('the scanner NEW count clears after the entries are shown', () => {
+  ui.scannerSeen = new Set();
+  ui.renderScanner();
+  const firstName = window.document.getElementById('scanner-note').textContent;
+  const first = Number(firstName.match(/(\d+) NEW/)?.[1] ?? NaN);
+  assert(first > 0, `first pass showed ${firstName}`);
+  ui.renderScanner();
+  const secondName = window.document.getElementById('scanner-note').textContent;
+  assert(/ 0 NEW$/.test(secondName), `NEW never cleared: ${secondName}`);
+});
+check('a returning crew is labelled as returning, not in house', () => {
+  const agent = sim.reporters.agents[0];
+  agent.state = 'returning';
+  agent.arriveT = sim.t + 12;
+  ui.renderReporters();
+  const card = window.document.querySelector('#panel-reporters .reporter');
+  assert(card.textContent.includes('RETURNING'), 'returning crew shown as in house');
+});
+check('unchanged panels keep their DOM nodes', () => {
+  ui.renderStories();
+  const first = window.document.querySelector('#panel-stories .story-card');
+  assert(first, 'no story card');
+  ui.renderStories();
+  const second = window.document.querySelector('#panel-stories .story-card');
+  assert(first === second, 'story panel was rebuilt without a change');
+});
+check('re-rendering a long story keeps the reader in place', () => {
+  ui.openStory(sim.events[0].id);
+  const body = window.document.querySelector('.modal-body');
+  body.scrollTop = 64;
+  ui.render();
+  assert(window.document.querySelector('.modal-body').scrollTop === 64, 'modal jumped to the top');
+  ui.closeModal();
 });
 
 /* --- report ------------------------------------------------------------ */

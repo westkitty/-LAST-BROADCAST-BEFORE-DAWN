@@ -143,7 +143,7 @@ export class VerificationSystem {
       source.latency[1],
     );
     const request = {
-      id: `v${this.nextId += 1}`,
+      id: `v${this.nextId++}`,
       claimId,
       sourceId,
       sourceName: source.name,
@@ -180,7 +180,20 @@ export class VerificationSystem {
       }
     }
     this.assign(now);
-    this.requests = this.requests.slice(-80);
+    // Keep working checks even once the history is long. Completed requests are
+    // the only safe thing to forget.
+    if (this.requests.length > 80) {
+      const live = new Set(this.requests.filter((request) => request.status === 'queued' || request.status === 'running'));
+      let excess = this.requests.length - 80;
+      this.requests = this.requests.filter((request) => {
+        if (live.has(request)) return true;
+        if (excess > 0) {
+          excess -= 1;
+          return false;
+        }
+        return true;
+      });
+    }
     return resolved;
   }
 

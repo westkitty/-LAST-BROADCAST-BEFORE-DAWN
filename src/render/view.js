@@ -13,6 +13,7 @@ import { FeedRig } from './feeds.js';
 import { clamp, lerp } from '../core/util.js';
 
 const cityTarget = new THREE.Vector3(20, 12, -30);
+const liveTarget = new THREE.Vector3();
 
 /**
  * Three fixed interior compositions. The anchor shot is the default; the floor
@@ -80,7 +81,12 @@ export class CityView {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.pixelRatio = this.basePixelRatio;
+    this.frameAverage = 1 / 60;
+    this.qualityTimer = 0;
+    this.quality = 'HIGH';
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -126,7 +132,7 @@ export class CityView {
     });
     this.scene.add(this.newsroom.group);
 
-    sim.attachFrameProvider((feedId) => this.feedRig.capture(feedId));
+    sim.attachFrameProvider((feedId) => this.feedRig.requestCapture(feedId));
 
     this.orbit = {
       newsroom: { ...ORBIT_DEFAULTS.newsroom, target: ORBIT_DEFAULTS.newsroom.target.clone() },
@@ -190,7 +196,8 @@ export class CityView {
       if (this.mode === 'city') {
         orbit.theta = clamp(orbit.theta, -2.4, 2.4);
       } else {
-        orbit.theta = clamp(orbit.theta, -0.62, 0.62);
+        const base = NEWSROOM_SHOTS[this.newsroomShot]?.theta ?? 0;
+        orbit.theta = clamp(orbit.theta, base - 0.62, base + 0.62);
       }
     });
     const endDrag = (event) => {
@@ -210,6 +217,29 @@ export class CityView {
       const factor = Math.exp(event.deltaY * 0.0012);
       orbit.radius = clamp(orbit.radius * factor, this.mode === 'city' ? 220 : 4.2, this.mode === 'city' ? 1600 : 11.5);
     }, { passive: false });
+  }
+
+  applyPixelRatio(ratio) {
+    this.pixelRatio = clamp(ratio, 0.7, this.basePixelRatio);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.quality = this.pixelRatio >= this.basePixelRatio - 0.01
+      ? 'HIGH'
+      : this.pixelRatio >= 0.9
+        ? 'BALANCED'
+        : 'LOW';
+  }
+
+  adaptQuality(dt) {
+    this.frameAverage = lerp(this.frameAverage, dt, 0.05);
+    this.qualityTimer += dt;
+    if (this.qualityTimer < 1.5) return;
+    this.qualityTimer = 0;
+    if (this.frameAverage > 0.028 && this.pixelRatio > 0.7) {
+      this.applyPixelRatio(this.pixelRatio - 0.15);
+    } else if (this.frameAverage < 0.019 && this.pixelRatio < this.basePixelRatio) {
+      this.applyPixelRatio(this.pixelRatio + 0.1);
+    }
   }
 
   resize() {
@@ -247,7 +277,7 @@ export class CityView {
     const y = orbit.target.y + Math.sin(phi) * radius + (breathing ? Math.sin(this.time * 0.4) * breathing : 0);
     const z = orbit.target.z + Math.cos(theta) * Math.cos(phi) * radius;
     if (snap) camera.position.set(x, y, z);
-    else camera.position.lerp(new THREE.Vector3(x, y, z), 1 - Math.exp(-dt * 8));
+    else camera.position.lerp(liveTarget.set(x, y, z), 1 - Math.exp(-dt * 8));
     camera.lookAt(orbit.target);
     if (orbit.fov && Math.abs(camera.fov - orbit.fov) > 0.01) {
       camera.fov = snap ? orbit.fov : lerp(camera.fov, orbit.fov, clamp(dt * 6, 0, 1));
@@ -306,6 +336,7 @@ export class CityView {
     this.selectedVenueId = selectedVenueId;
     this.time += dt;
     if (this.contextLost) return;
+    this.adaptQuality(dt);
     const sim = this.sim;
     const progress = clamp(sim.t / sim.duration);
 
@@ -329,10 +360,17 @@ export class CityView {
 
     const currentItem = this.desk.compositor.current;
     const onAirFeed = currentItem?.kind === 'live' ? currentItem.feedId : null;
-    this.feedRig.update(dt, { priorityFeed: mode === 'feed' ? focusFeed : onAirFeed, mode });
+    this.feedRig.update(dt, {
+      priorityFeed: mode === 'feed' ? focusFeed : onAirFeed,
+      mode,
+      quality: this.quality,
+    });
 
     const visible = mode !== 'wall' && mode !== 'air';
-    this.canvas.style.opacity = visible ? '1' : '0';
+    if (this.canvasVisible !== visible) {
+      this.canvasVisible = visible;
+      this.canvas.style.opacity = visible ? '1' : '0';
+    }
     if (!visible) return;
 
     if (mode === 'feed' && this.liveFeedState) {
@@ -352,6 +390,26 @@ export class CityView {
       this.renderer.setViewport(0, 0, this.width, this.height);
       this.renderer.render(this.scene, this.newsroomCamera);
     }
+  }
+
+  dispose() {
+    this.resizeObserver?.disconnect();
+    this.feedRig.dispose();
+    const materials = new Set();
+    this.scene.traverse((object) => {
+      object.geometry?.dispose?.();
+      const list = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of list) if (material) materials.add(material);
+    });
+    for (const material of materials) {
+      for (const key of Object.keys(material)) {
+        const value = material[key];
+        if (value?.isTexture) value.dispose();
+      }
+      material.dispose?.();
+    }
+    this.renderer.dispose();
+    this.contextLost = true;
   }
 
   resetOrbit() {

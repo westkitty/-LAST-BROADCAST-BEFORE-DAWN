@@ -144,13 +144,14 @@ export class BroadcastCompositor {
     if (this.current.kind === 'live') {
       const feed = this.sim.feedById(this.current.feedId);
       if (!feed || !feed.available) {
+        const lostFeedId = this.current.feedId ?? null;
         const closed = this._close('signal-lost');
         this.cuts.push({
           t: this.sim.t,
           itemId: closed?.item.id ?? null,
           ok: false,
           reason: 'signal-lost',
-          feedId: this.current?.feedId,
+          feedId: lostFeedId,
         });
         this.hooks.onItemEnd?.(closed.item, 'signal-lost');
         return { ended: true, reason: 'signal-lost' };

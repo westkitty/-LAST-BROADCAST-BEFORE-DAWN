@@ -9,6 +9,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { VENUES, VENUE_BY_ID, NEWSROOM } from '../sim/world.js';
 import { Rng } from '../core/rng.js';
+import { mergeStatic } from './merge.js';
 import { clamp, lerp } from '../core/util.js';
 import {
   glowTexture,
@@ -19,6 +20,8 @@ import {
   asphaltTexture,
 } from './textures.js';
 
+
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 function material(color, options = {}) {
   const {
@@ -148,6 +151,7 @@ function buildSky(group, rng) {
     }),
   );
   sky.frustumCulled = false;
+  sky.userData.dynamic = true;
   group.add(sky);
 
   const starGeo = new THREE.BufferGeometry();
@@ -270,6 +274,7 @@ function buildRiver(builder, group) {
   river.rotation.x = -Math.PI / 2;
   river.position.set(0, -0.6, 360);
   river.name = 'river';
+  river.userData.dynamic = true;
   group.add(river);
 
   // Embankments
@@ -354,6 +359,7 @@ function buildBuildings(builder, group, rng) {
   for (let z = -390; z <= 300; z += 60) blockZs.push(z + 28);
 
   const tint = [0x2a3340, 0x243039, 0x343b45, 0x1e2a33, 0x2f3a44];
+  const buildingMaterials = new Map();
   let count = 0;
 
   for (const cz of blockZs) {
@@ -371,19 +377,33 @@ function buildBuildings(builder, group, rng) {
         let h = downtown ? rng.float(28, 92) : rng.float(12, 42);
         if (rng.chance(0.08)) h *= 1.7;
         h = Math.min(h, 138);
-        const texture = windowTextures[rng.int(0, windowTextures.length - 1)].clone();
-        texture.needsUpdate = true;
-        texture.repeat.set(Math.max(1, w / 12), Math.max(1, h / 14));
-        const materialInstance = new THREE.MeshStandardMaterial({
-          color: rng.pick(tint),
-          map: texture,
-          emissiveMap: texture,
-          emissive: 0xffffff,
-          emissiveIntensity: rng.float(0.35, 0.8),
-          roughness: 0.66,
-          metalness: 0.24,
-        });
-        const mesh = builder.add(group, builder.box, materialInstance, {
+        // Share the five window textures and bake the tiling into the UVs, so
+        // ninety buildings collapse into a couple of dozen material batches.
+        const textureIndex = rng.int(0, windowTextures.length - 1);
+        const texture = windowTextures[textureIndex];
+        const repeatX = Math.max(1, w / 12);
+        const repeatY = Math.max(1, h / 14);
+        const geometry = builder.box.clone();
+        const uv = geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i += 1) {
+          uv.setXY(i, uv.getX(i) * repeatX, uv.getY(i) * repeatY);
+        }
+        const colour = rng.pick(tint);
+        const materialKey = `${textureIndex}:${colour}`;
+        let materialInstance = buildingMaterials.get(materialKey);
+        if (!materialInstance) {
+          materialInstance = new THREE.MeshStandardMaterial({
+            color: colour,
+            map: texture,
+            emissiveMap: texture,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.6,
+            roughness: 0.66,
+            metalness: 0.24,
+          });
+          buildingMaterials.set(materialKey, materialInstance);
+        }
+        const mesh = builder.add(group, geometry, materialInstance, {
           x: cx + ox,
           y: h / 2,
           z: cz + oz,
@@ -502,6 +522,7 @@ function buildTraffic(group, rng) {
   const matrix = new THREE.Matrix4();
   const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
+  const tempPosition = new THREE.Vector3();
   const headPos = headlights.geometry.attributes.position;
   const tailPos = taillights.geometry.attributes.position;
 
@@ -521,8 +542,8 @@ function buildTraffic(group, rng) {
         car.x = x;
         car.z = z;
         const angle = car.axis === 'x' ? (car.dir > 0 ? 0 : Math.PI) : (car.dir > 0 ? -Math.PI / 2 : Math.PI / 2);
-        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-        matrix.compose(new THREE.Vector3(x, 1.1, z), quaternion, scale);
+        quaternion.setFromAxisAngle(Y_AXIS, angle);
+        matrix.compose(tempPosition.set(x, 1.1, z), quaternion, scale);
         bodies.setMatrixAt(index, matrix);
         const forward = car.axis === 'x' ? car.dir * 2.1 : 0;
         const forwardZ = car.axis === 'z' ? car.dir * 2.1 : 0;
@@ -538,8 +559,8 @@ function buildTraffic(group, rng) {
       bridgeCars.forEach((car, index) => {
         car.offset = (car.offset + car.speed * dt * car.dir + 120) % 120;
         const z = 320 + car.offset;
-        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), car.dir > 0 ? Math.PI : 0);
-        matrix.compose(new THREE.Vector3(car.lane, 10.4, z), quaternion, scale);
+        quaternion.setFromAxisAngle(Y_AXIS, car.dir > 0 ? Math.PI : 0);
+        matrix.compose(tempPosition.set(car.lane, 10.4, z), quaternion, scale);
         bridgeBodies.setMatrixAt(index, matrix);
       });
       bridgeBodies.instanceMatrix.needsUpdate = true;
@@ -602,6 +623,7 @@ function buildTrams(group, rng) {
     glow.scale.set(9, 9, 1);
     glow.position.y = 1.4;
     tram.add(glow);
+    tram.userData.dynamic = true;
     group.add(tram);
     trams.push({ object: tram, t: i / 4, speed: rng.float(0.008, 0.014) });
   }
@@ -640,6 +662,7 @@ function buildFerry(group) {
   );
   windows.position.y = 4.8;
   ferry.add(windows);
+  ferry.userData.dynamic = true;
   group.add(ferry);
   let offset = 0;
   return {
@@ -1078,15 +1101,17 @@ function buildCrowd(group, rng) {
   const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3();
   const position = new THREE.Vector3();
+  const activity = new Map();
+  const venueIndex = new Map();
 
   return {
     update(sim, time, dt) {
-      const activity = new Map();
+      activity.clear();
       for (const venue of venues) {
         const state = sim.venueActivity(venue.id);
         activity.set(venue.id, clamp(state.crowd * 0.95 + 0.08, 0, 1));
       }
-      const venueIndex = new Map();
+      venueIndex.clear();
       for (const base of bases) {
         const idx = venueIndex.get(base.venueId) ?? 0;
         venueIndex.set(base.venueId, idx + 1);
@@ -1100,7 +1125,7 @@ function buildCrowd(group, rng) {
           position.set(base.x + wander, 0.9 + Math.abs(Math.sin(time * 2 + base.bob)) * 0.12, base.z + Math.cos(time * base.speed * 0.7 + base.bob) * 1.4);
           scale.set(base.scale, base.scale, base.scale);
         }
-        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), base.bob + time * 0.1);
+        quaternion.setFromAxisAngle(Y_AXIS, base.bob + time * 0.1);
         matrix.compose(position, quaternion, scale);
         mesh.setMatrixAt(base.index, matrix);
       }
@@ -1110,6 +1135,9 @@ function buildCrowd(group, rng) {
 }
 
 function buildEffects(group, rng) {
+  // A private stream keeps spark timing reproducible instead of reading the
+  // global Math.random from a hot render loop.
+  const sparkRng = new Rng(0x9e3779b9);
   // Smoke and fire
   const smokeCount = 260;
   const smokePositions = new Float32Array(smokeCount * 3);
@@ -1230,6 +1258,7 @@ function buildEffects(group, rng) {
       new THREE.MeshBasicMaterial({ color: 0x2f7a8c, transparent: true, opacity: 0, depthWrite: false }),
     );
     sheen.rotation.x = -Math.PI / 2;
+    sheen.userData.dynamic = true;
     sheen.position.set(venue.x, 0.35, venue.z);
     group.add(sheen);
     waterSheens.set(venue.id, sheen);
@@ -1312,17 +1341,17 @@ function buildEffects(group, rng) {
 
       if (sparkVenue) {
         sparkMat.opacity = 0.9;
-        if (Math.random() < dt * 3.2 * clamp(sparkLevel, 0, 1)) {
+        if (sparkRng.chance(dt * 3.2 * clamp(sparkLevel, 0, 1))) {
           const spark = sparks.find((entry) => !entry.active);
           if (spark) {
             spark.active = true;
-            spark.x = sparkVenue.x + (Math.random() - 0.5) * 50;
-            spark.y = 24 + Math.random() * 26;
-            spark.z = sparkVenue.z + (Math.random() - 0.5) * 40;
-            spark.vx = (Math.random() - 0.5) * 28;
-            spark.vy = 10 + Math.random() * 26;
-            spark.vz = (Math.random() - 0.5) * 28;
-            spark.life = 1.4 + Math.random();
+            spark.x = sparkVenue.x + sparkRng.float(-25, 25);
+            spark.y = sparkRng.float(24, 50);
+            spark.z = sparkVenue.z + sparkRng.float(-20, 20);
+            spark.vx = sparkRng.float(-14, 14);
+            spark.vy = sparkRng.float(10, 36);
+            spark.vz = sparkRng.float(-14, 14);
+            spark.life = sparkRng.float(1.4, 2.4);
           }
         }
       }
@@ -1418,6 +1447,7 @@ function buildMarkers(group, reporters) {
     beam.position.y = 8;
     marker.add(beam);
     marker.position.set(0, 60, 480);
+    marker.userData.dynamic = true;
     group.add(marker);
     markers.set(def.id, marker);
   }
@@ -1431,6 +1461,7 @@ function buildSelectionRing(group) {
   );
   ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
+  ring.userData.dynamic = true;
   group.add(ring);
   return ring;
 }
@@ -1466,6 +1497,13 @@ export function createCity({ sim }) {
   const labels = buildLabels(group, VENUES);
   const markers = buildMarkers(group, sim.reporters.agents.map((agent) => agent.def));
   const selectionRing = buildSelectionRing(group);
+  // Everything reachable by an animation or a pick stays unbaked.
+  const protect = new Set([
+    selectionRing,
+    ...Object.values(fx),
+    ...Object.values(markers),
+    ...Array.from(venueGroups.values()).flatMap((entry) => entry.lights),
+  ]);
 
   // Pick targets for venue selection.
   const picks = [];
@@ -1481,6 +1519,8 @@ export function createCity({ sim }) {
   }
 
   const pickables = picks;
+  for (const pick of picks) protect.add(pick);
+  const batching = mergeStatic(group, { protect });
   let selectedVenueId = null;
 
   function updateVenueFx(state) {
@@ -1569,6 +1609,7 @@ export function createCity({ sim }) {
     pickables,
     labels,
     markers,
+    batching,
     update,
     setSelectedVenue,
     setLabelsVisible,
