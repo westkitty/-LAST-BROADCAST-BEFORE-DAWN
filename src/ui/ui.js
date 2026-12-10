@@ -1190,7 +1190,7 @@ export class NewsroomUI {
   refreshWall(full) {
     if (!this.wallTiles.length) return;
     const now = this.sim.t;
-    const batch = full ? 12 : 6;
+    const batch = full ? 6 : 4;
     for (let i = 0; i < batch; i += 1) {
       const tile = this.wallTiles[this.wallCursor % this.wallTiles.length];
       this.wallCursor += 1;

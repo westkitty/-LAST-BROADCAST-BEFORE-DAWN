@@ -32,6 +32,10 @@ export class FeedRig {
     this.time = 0;
     this.wallRequests = 0;
     this.renderCount = 0;
+    this.readbacks = 0;
+    this.readCredits = 0;
+    this.readRate = 12;
+    this.maxReadCredits = 2;
     this.lastRotation = -1;
     this.captureQueue = [];
     this.captureBudget = 0;
@@ -146,6 +150,7 @@ export class FeedRig {
 
   readPreview(entry) {
     if (!entry) return null;
+    if (!this.takeReadCredit(1)) return entry.canvas;
     this.renderer.readRenderTargetPixels(entry.target, 0, 0, FEED_WIDTH, FEED_HEIGHT, entry.buffer);
     const rowLength = FEED_WIDTH * 4;
     for (let row = 0; row < FEED_HEIGHT; row += 1) {
@@ -164,11 +169,11 @@ export class FeedRig {
     if (!entry) return null;
     const feed = this.sim.feedById(feedId);
     if (!feed?.available) return entry.lastPreview >= 0 ? entry.canvas : null;
-    if (this.time - entry.lastPreview >= minInterval) {
+    if (this.time - entry.lastPreview >= minInterval && this.hasReadCredit(1)) {
       this.renderFeed(feedId);
       this.readPreview(entry);
     }
-    return entry.canvas;
+    return entry.lastPreview >= 0 ? entry.canvas : null;
   }
 
   /**
@@ -193,6 +198,7 @@ export class FeedRig {
   pumpCaptures(dt) {
     this.captureBudget = Math.min(this.captureInterval, this.captureBudget + dt);
     while (this.captureQueue.length && this.captureBudget >= this.captureInterval) {
+      if (!this.hasReadCredit(1)) break;
       this.captureBudget -= this.captureInterval;
       const job = this.captureQueue.shift();
       const entry = this.entries.get(job.feedId);
@@ -226,7 +232,19 @@ export class FeedRig {
     this.renderCount += 1;
   }
 
+  hasReadCredit(cost = 1) {
+    return this.readCredits >= cost;
+  }
+
+  takeReadCredit(cost = 1) {
+    if (!this.hasReadCredit(cost)) return false;
+    this.readCredits -= cost;
+    this.readbacks += 1;
+    return true;
+  }
+
   readStudio() {
+    if (!this.takeReadCredit(2)) return this.studioCanvas;
     this.renderer.readRenderTargetPixels(this.studioTarget, 0, 0, STUDIO_WIDTH, STUDIO_HEIGHT, this.studioBuffer);
     const rowLength = STUDIO_WIDTH * 4;
     for (let row = 0; row < STUDIO_HEIGHT; row += 1) {
@@ -241,6 +259,7 @@ export class FeedRig {
 
   update(dt, { priorityFeed = null, mode = 'newsroom' } = {}) {
     this.time += dt;
+    this.readCredits = Math.min(this.maxReadCredits, this.readCredits + dt * this.readRate);
     const feeds = this.sim.feedList(this.sim.t);
     const available = feeds.filter((feed) => feed.available);
     this.order = available
@@ -251,14 +270,9 @@ export class FeedRig {
       })
       .map((feed) => feed.id);
 
-    // The studio camera only feeds the on-air canvas; keep it warm while the
-    // compositor is visible and cheap to maintain when it is not.
-    const studioInterval = mode === 'air' ? 0.09 : 0.6;
-    if (this.time - this.lastStudio > studioInterval) {
-      this.renderStudio();
-      if (this.time - this.lastStudioRead > studioInterval + 0.03) this.readStudio();
-    }
-
+    // Priority and wall previews come first; the larger studio readback gets
+    // whatever budget is left. Readbacks are rationed because each one stalls
+    // the GPU pipeline, and none of these surfaces need 30 fresh frames a second.
     this.pumpCaptures(dt);
 
     if (priorityFeed) {
@@ -268,6 +282,14 @@ export class FeedRig {
         this.renderFeed(priorityFeed);
         if (this.time - entry.lastPreview > 0.14) this.readPreview(entry);
       }
+    }
+
+    // The studio camera only feeds the on-air canvas; keep it warm while the
+    // compositor is visible and cheap to maintain when it is not.
+    const studioInterval = mode === 'air' ? 0.12 : 0.6;
+    if (this.time - this.lastStudio > studioInterval) {
+      this.renderStudio();
+      if (this.time - this.lastStudioRead > studioInterval + 0.03) this.readStudio();
     }
 
     // Background rotation feeds the newsroom monitors. While the wall or the
@@ -288,6 +310,7 @@ export class FeedRig {
       feeds: this.entries.size,
       renders: this.renderCount,
       studioAge: this.time - this.lastStudio,
+      readbacks: this.readbacks,
     };
   }
 }
