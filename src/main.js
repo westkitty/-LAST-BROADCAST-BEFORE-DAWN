@@ -87,6 +87,14 @@ export async function boot() {
       return frames;
     },
   };
-  window.addEventListener('beforeunload', () => audio.dispose());
+  const teardown = () => {
+    audio.dispose();
+    ui.dispose();
+    desk.dispose();
+    view.dispose();
+    broadcast.dispose();
+  };
+  window.addEventListener('beforeunload', teardown);
+  window.addEventListener('pagehide', teardown, { once: true });
   return window.__LBB;
 }

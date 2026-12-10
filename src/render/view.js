@@ -388,6 +388,26 @@ export class CityView {
     }
   }
 
+  dispose() {
+    this.resizeObserver?.disconnect();
+    this.feedRig.dispose();
+    const materials = new Set();
+    this.scene.traverse((object) => {
+      object.geometry?.dispose?.();
+      const list = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of list) if (material) materials.add(material);
+    });
+    for (const material of materials) {
+      for (const key of Object.keys(material)) {
+        const value = material[key];
+        if (value?.isTexture) value.dispose();
+      }
+      material.dispose?.();
+    }
+    this.renderer.dispose();
+    this.contextLost = true;
+  }
+
   resetOrbit() {
     this.newsroomShot = 0;
     this.orbit.newsroom.theta = ORBIT_DEFAULTS.newsroom.theta;

@@ -675,6 +675,51 @@ test('a clip frame can receive its JPEG after the simulation tick', () => {
   assert.equal(clip.thumb, 'data:image/jpeg;base64,AAAA');
 });
 
+test('a lost signal records the feed that was lost', () => {
+  const { sim, desk } = make();
+  const feed = sim.feedList().find((entry) => entry.available);
+  assert.ok(feed, 'no available feed');
+  const cut = desk.cutToFeed(feed.id);
+  assert.equal(cut.ok, true);
+  const original = sim.feedById.bind(sim);
+  sim.feedById = (id) => (id === feed.id ? null : original(id));
+  sim.update(0.5);
+  desk.update(0.5);
+  const lost = desk.compositor.cuts.filter((entry) => entry.reason === 'signal-lost').at(-1);
+  assert.ok(lost, 'signal loss was not recorded');
+  assert.equal(lost.feedId, feed.id, 'lost feed id was dropped');
+  desk.offAir();
+});
+
+test('cutting with a different claim set does not mutate the stored package', () => {
+  const { sim, desk } = make();
+  const pkg = {
+    id: 'pkg-test',
+    clipIds: ['clip-fake'],
+    eventId: null,
+    eventIds: [],
+    claimIds: ['original'],
+    title: 'Test package',
+    clips: [],
+    clockLabel: '04:00:00',
+    duration: 20,
+  };
+  const result = desk.cutToPackage(pkg, { claimIds: ['replacement'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(pkg.claimIds, ['original'], 'stored package was mutated');
+  desk.offAir();
+});
+
+test('disposing the desk releases every queued clip hold', () => {
+  const { sim, desk } = make();
+  sim.recorder.pin(['clip-hold']);
+  desk.rundown.push({
+    id: 'seg-test', kind: 'package', clipIds: ['clip-hold'], clipsReleased: false,
+  });
+  desk.dispose();
+  assert.equal(sim.recorder.pinned.has('clip-hold'), false, 'clip hold leaked');
+});
+
 test('clip holds are reference counted and released', () => {
   const { sim } = make();
   const recorder = sim.recorder;

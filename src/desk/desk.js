@@ -175,9 +175,22 @@ export class NewsDesk {
   }
 
   /** A package owns one hold on each source clip while it is queued or airing. */
+  /** Release every clip hold the desk owns; safe to call more than once. */
+  dispose() {
+    for (const item of this.rundown) this.releaseItemClips(item);
+    this.releaseItemClips(this.compositor.current);
+    for (const pkg of this.packages) {
+      if (pkg.clipsReleased) continue;
+      pkg.clipsReleased = true;
+      this.sim.recorder.release(pkg.clipIds ?? []);
+    }
+    this.lastAiredItem = null;
+  }
+
   releaseItemClips(item) {
     if (!item || item.kind !== 'package' || item.clipsReleased) return;
     item.clipsReleased = true;
+    if (item.package) item.package.clipsReleased = true;
     this.sim.recorder.release(item.clipIds ?? []);
   }
 
@@ -225,8 +238,10 @@ export class NewsDesk {
   }
 
   cutToPackage(pkg, { claimIds } = {}) {
-    if (claimIds) pkg.claimIds = claimIds.slice();
-    const queued = this.queuePackage(pkg);
+    // The stored package stays immutable; a cut with a different claim set is
+    // a new prepared copy.
+    const prepared = claimIds ? { ...pkg, claimIds: claimIds.slice() } : pkg;
+    const queued = this.queuePackage(prepared);
     if (!queued.ok) return queued;
     return this.airItem(queued.item.id, { via: 'cut' });
   }

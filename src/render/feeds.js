@@ -307,6 +307,21 @@ export class FeedRig {
     }
   }
 
+  dispose() {
+    for (const entry of this.entries.values()) {
+      entry.target.dispose();
+      entry.canvas.width = 0;
+      entry.canvas.height = 0;
+    }
+    this.entries.clear();
+    this.order.length = 0;
+    for (const job of this.captureQueue) job.slot.resolve?.(null);
+    this.captureQueue.length = 0;
+    this.studioTarget.dispose();
+    this.studioCanvas.width = 0;
+    this.studioCanvas.height = 0;
+  }
+
   snapshot() {
     return {
       feeds: this.entries.size,

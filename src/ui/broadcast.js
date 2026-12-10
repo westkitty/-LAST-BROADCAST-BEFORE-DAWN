@@ -24,6 +24,7 @@ export class BroadcastView {
     this.desk = desk;
     this.view = view;
     this.images = new Map();
+    this.imageBytes = 0;
     this.gradients = new Map();
     this.gradeCanvas = null;
     this.bugCanvas = null;
@@ -43,12 +44,26 @@ export class BroadcastView {
       image = new Image();
       image.src = dataUrl;
       this.images.set(dataUrl, image);
-      if (this.images.size > 60) {
+      this.imageBytes += dataUrl.length;
+      // Data URLs are heavy strings; cap both the count and the approximate
+      // decoded byte budget rather than trusting the clip rack to stay small.
+      while (this.images.size > 40 || this.imageBytes > 6_000_000) {
         const oldest = this.images.keys().next().value;
+        if (oldest === undefined) break;
         this.images.delete(oldest);
+        this.imageBytes -= oldest.length;
       }
     }
     return image.complete && image.naturalWidth ? image : null;
+  }
+
+  dispose() {
+    this.images.clear();
+    this.imageBytes = 0;
+    this.gradients.clear();
+    this.gradeCanvas = null;
+    this.bugCanvas = null;
+    this.tickerText = '';
   }
 
   drawCover(source, alpha = 1, offsetX = 0) {

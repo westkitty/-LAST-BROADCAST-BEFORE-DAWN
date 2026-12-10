@@ -724,6 +724,15 @@ export class NewsroomUI {
     document.body.classList.remove('modal-open');
   }
 
+  dispose() {
+    for (const entry of this.toasts) window.clearTimeout(entry.timer);
+    this.toasts.length = 0;
+    if (this.dom.toastRoot) this.dom.toastRoot.innerHTML = '';
+    this._panelHtml = null;
+    this._htmlCache?.clear();
+    this._modalHtml = null;
+  }
+
   restart(mode) {
     const url = new URL(window.location.href);
     const seed = mode === 'same' ? this.seed : (this.seed * 1_000_003 + 1) % 1_000_000_000;
