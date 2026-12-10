@@ -2,6 +2,37 @@
 
 Use **PASS**, **FAIL**, **BLOCKED** or **NOT RUN**, and state the scope of each result. A result only covers what was actually executed.
 
+## 2026-12-10 — audit and performance pass
+
+| Field | Record |
+| --- | --- |
+| Date | 2026-12-10 (UTC) |
+| Change | Exhaustive defect sweep plus ten staged performance/asset improvements: crew routing and dispatch economics, desk accounting, corrections, verification history, clip holds, UI focus/novelty/scroll, broadcast chrome, frame caches, off-tick JPEG capture, readback budgets, allocation-free city loops, static batching (183 draw calls), diff-based panels, adaptive resolution, asset/boot pass and full disposal |
+| Environment | Linux sandbox, Node 22.22.3, jsdom 27 (temporary, not committed). No browser or WebGL implementation is available in this sandbox. |
+| Branch | `arena/5d2dcfde-last-broadcast-before-dawn` from `main` `3951b1bc35f20faa2a87e5ef42d5b3ee5442e046` |
+
+### Commands and results
+
+| Command | Result | Scope |
+| --- | --- | --- |
+| `node --test tests/simulation.test.mjs` | **PASS** — 41 tests, 41 passed, 0 failed | Adds frame-cache reuse, off-tick clip frames, dispatch cost/ETA, bestFor ranking, package accounting and rundown capacity, off-air correction, verification pruning and v1 ids, pinned-clip refcounts, signal-loss feed identity, immutable package cuts, desk disposal, exhausted-crew recovery, uplink fallback + rundown resume |
+| `node tests/ui-smoke.mjs` | **PASS** — 30 checks, 0 failures | Adds Escape/Space focus handling, scanner novelty, returning-crew label, modal scroll retention, dispatch-modal refresh, single interview log, unchanged-panel DOM retention, 320×180 wall tiles |
+| `node tests/scene-smoke.mjs` | **PASS** | City 138 scene objects / 183 draw calls (budget < 220), 16 pickables, 6 markers; newsroom 67 objects; 180 update frames |
+| Syntax check over `src/**/*.js` | **PASS** | `node --input-type=module --check` for every module |
+| Browser load, interaction, screenshot, frame timing | **NOT RUN** | No browser/WebGL binary in the sandbox. Visual composition and GPU frame rate remain unverified. |
+| Hosted Pages deployment | **PENDING** | Re-checked after this branch reaches the default branch. |
+
+### Reproduction
+
+```sh
+npm install --no-save --no-package-lock jsdom
+node --test tests/simulation.test.mjs
+node tests/ui-smoke.mjs
+node tests/scene-smoke.mjs
+```
+
+`scene-smoke.mjs` now fails if the city exceeds 220 draw calls, so the batching budget is enforced rather than reported.
+
 ## 2026-12-10 — initial full build
 
 | Field | Record |

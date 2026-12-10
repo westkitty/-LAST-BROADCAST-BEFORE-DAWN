@@ -65,7 +65,7 @@ There is no hidden correct sequence, no puzzle solution and no mandatory editori
 | Audience | Accuracy, completeness, relevance and trust sampled every four seconds; `confidence = 0.34 accuracy + 0.28 completeness + 0.24 relevance + 0.14 trust` |
 | Generation | All captions, lower thirds, ticker copy, interview answers and package scripts come from local templates and seeded RNG. No network calls, no external AI |
 
-Determinism is a design constraint: simulation code never calls `Math.random`. Given a seed, the city, events, witnesses, claims and verdicts are identical. Rendering, audio and the "new city" button may use randomness.
+Determinism is a design constraint: simulation code never calls `Math.random`. Given a seed, the city, events, witnesses, claims and verdicts are identical. The chosen seed is written into the address bar, so every night can be replayed; a new night advances the seed deterministically. Rendering effects use their own seeded streams, and only audio noise is random.
 
 ## Architecture
 
@@ -87,15 +87,25 @@ vendor/             three.js and its licence
 
 `src/core`, `src/sim` and `src/desk` are DOM-free and Three-free, which is why the validation suite can run them in Node. The renderer owns one scene and one WebGL context: interior meshes live on layer 1, city meshes on layer 0, and the feed rig renders the same scene from 26 cached camera targets at 320×180. The on-air canvas is composited in 2D at 960×540 from those cached frames.
 
+### Performance
+
+- **Batched city.** Static geometry is baked into material batches; building windows share five textures with tiling baked into UVs. The district is 138 scene objects and 183 draw calls instead of 1130 meshes.
+- **Frame-scoped queries.** `feedList`, `activeEvents` and `venueActivity` are memoised for the current simulation tick and invalidated by `Simulation.update`.
+- **Budgeted readbacks.** A token bucket rations GPU readbacks (12 credits/s; 1 per preview, 2 for the studio frame), and the wall refreshes in small batches.
+- **Off-tick captures.** Clip frames receive a capture slot immediately; the feed rig encodes at most one JPEG per render tick and fills the frame in place.
+- **Adaptive resolution.** Smoothed frame time steps the renderer pixel ratio between 0.7 and 1.5 and lowers feed cadence on slow machines.
+- **Diff-based UI.** Panels, the scanner, air aside and the memo modal only write markup when their content changes.
+- **Lifecycle.** Feed targets, merged geometry, material textures, clip holds, audio timers and image caches are released on page unload.
+
 ## Validate
 
 ```sh
-node --test tests/simulation.test.mjs   # 24 behavioural checks
+node --test tests/simulation.test.mjs   # 41 behavioural checks
 node tests/ui-smoke.mjs                # optional: npm install --no-save jsdom
 node tests/scene-smoke.mjs             # optional: builds city and newsroom without WebGL
 ```
 
-The suite covers event independence, seed determinism, live-feed correspondence, reporter travel and recall, interview grounding, evidence immutability, package assembly, rundown playback, signal loss, airtime exhaustion, audience response and a full twenty-minute session. Results and limitations are recorded in [EVIDENCE.md](EVIDENCE.md).
+The suite covers event independence, seed determinism, live-feed correspondence, reporter travel, recall and exhaustion, interview grounding, evidence immutability, verification history, package assembly and accounting, rundown playback, signal loss and uplink fallback, airtime exhaustion, audience response and a full twenty-minute session. The DOM suite adds focus handling, modal scroll retention, scanner novelty, wall resolution and panel diffing; the scene suite enforces the draw-call budget. Results and limitations are recorded in [EVIDENCE.md](EVIDENCE.md).
 
 ## Deploy
 
