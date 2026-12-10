@@ -24,7 +24,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Include the version or commit, browser and OS, and local or live URL if applicable.
+      description: Include the commit, city seed, session clock, browser, GPU and OS, and the local or live URL.
     validations:
       required: true
   - type: textarea

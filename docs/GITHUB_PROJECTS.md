@@ -1,6 +1,6 @@
 # Track work with GitHub Projects
 
-Project-board settings, views, and board items live in GitHub Projects outside ordinary repository files. A repository created from this template needs its own linked project or a link to an existing board.
+Project-board settings, views, and board items live in GitHub Projects outside ordinary repository files. This repository can link a board for triage. Gameplay status lives in [PROJECT_STATE.md](../PROJECT_STATE.md); the board is optional.
 
 ## Link a board
 
@@ -16,7 +16,7 @@ Project-board settings, views, and board items live in GitHub Projects outside o
 | Status | Single select | Backlog, Ready, In Progress, In Review, Done |
 | Priority | Single select | Low, Medium, High, Critical |
 | Size | Single select | XS, S, M, L, XL |
-| Area | Single select | Documentation, Frontend, Automation, Tests, Release |
+| Area | Single select | Simulation, Rendering, Interface, Audio, Tests, Docs, Release |
 | Target | Date | Target review or release date. Use text instead if a release label is more useful. |
 
 ## Views

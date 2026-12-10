@@ -1,11 +1,17 @@
 # Security policy
 
-## Supported versions
+## Supported version
 
-Template-derived projects should list the releases they maintain here before publishing a support policy. Until that list is set, consult the project's published release or support documentation for maintenance information.
+The deployed `main` branch is the supported build. There are no versioned releases or long-term branches.
 
-## Report a vulnerability privately
+## Reporting
 
-If this repository offers **Security → Report a vulnerability**, use that form. Otherwise, use the private reporting route configured by the maintainer at `<SECURITY_CONTACT>`. The maintainer should replace the placeholder before release. Keep suspected vulnerabilities, credentials, and sensitive attachments out of public issues and pull requests.
+If the repository offers **Security → Report a vulnerability**, use that private form. Otherwise contact the maintainer through the private route listed on the repository profile. Do not open a public issue for a suspected vulnerability, and never include credentials, personal data or sensitive logs.
 
-Include the affected version or commit, a short impact description, steps to reproduce in a permitted environment, and any relevant logs with sensitive data removed. Include a private way to reach you for follow-up.
+Include the affected commit, browser and platform, a short impact statement, reproduction steps, and any console output with sensitive values removed.
+
+## Scope notes
+
+This is a static, same-origin browser game. It has no server component, accounts, cookies, telemetry, analytics or network requests after load. Three.js is vendored in `vendor/`; its licence and version are recorded there. Realistic risks are limited to dependency compromise, unsafe injection through user-controlled text, and hosting misconfiguration. All in-game prose is generated locally from fixed templates and seeded data; there is no external AI or data service.
+
+If you fork the project, keep the Content-Security-Policy tight, avoid adding third-party scripts, and review the Pages staging step before publishing.
