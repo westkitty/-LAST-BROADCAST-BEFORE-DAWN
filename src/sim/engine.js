@@ -62,7 +62,6 @@ export class EvidenceLedger {
         heard: false,
         firstHeardAt: null,
         cleared: false,
-        airedCount: 0,
       });
     }
     return this.entries.get(claim.id);
@@ -168,7 +167,6 @@ export class Simulation {
       verifications: 0,
       interviews: 0,
       claimsHeard: 0,
-      clipsRecorded: 0,
       peakConcurrent: 0,
     };
     this.signature = {
@@ -271,7 +269,6 @@ export class Simulation {
         status: 'unknown',
         heard: false,
         checks: [],
-        airedCount: 0,
       }));
       const stages = template.stages.map((stage) => ({
         ...stage,
@@ -482,16 +479,11 @@ export class Simulation {
       importance: event.importance,
       phase: stage.phase,
       stageLabel: stage.label,
-      read: false,
       signature: event.signature,
       line: scannerLine(event, { clock: this.t }),
     };
     this.scanner.unshift(entry);
     this.scanner = this.scanner.slice(0, 60);
-  }
-
-  markScannerRead() {
-    for (const entry of this.scanner) entry.read = true;
   }
 
   /* ------------------------------------------------------------------ */

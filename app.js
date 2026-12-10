@@ -13,7 +13,7 @@ boot().catch((error) => {
           </div>
         </header>
         <div class="modal-body">
-          <p class="small">${String(error?.message ?? error).replaceAll('<', '&lt;')}</p>
+          <p class="small">${String(error?.message ?? error).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>
           <p class="small">Try a current Chrome, Firefox, Safari or Edge build with hardware acceleration enabled, then reload.</p>
         </div>
       </div>

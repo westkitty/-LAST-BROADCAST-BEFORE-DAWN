@@ -325,7 +325,7 @@ export class BroadcastView {
     ctx.fillRect(40, 34, chipWidth, 38);
     ctx.fillStyle = '#fff';
     ctx.font = '700 20px "Arial Narrow", Arial, sans-serif';
-    const label = state.kind === 'package' ? 'RECORDED' : state.kind === 'studio' ? 'STUDIO' : 'LIVE';
+    const label = state.kind === 'package' ? 'RECORDED' : state.kind === 'studio' ? 'STUDIO' : state.kind === 'correction' ? 'CORRECTION' : 'LIVE';
     ctx.fillText(`● ${label}`, 56, 60);
     ctx.restore();
   }
@@ -336,6 +336,7 @@ export class BroadcastView {
     const entries = sim.scanner.slice(0, 9);
     const headline = entries.map((entry) => `${entry.clock} ${entry.familyLabel.toUpperCase()} — ${entry.title}`).join('   •   ');
     const text = `${headline}   •   KBX 9 CALDER BAY · THE LAST BROADCAST BEFORE DAWN   •   `;
+    ctx.font = '600 18px "Arial Narrow", Arial, sans-serif';
     if (text !== this.tickerText) {
       this.tickerText = text;
       this.tickerWidth = ctx.measureText(text).width;

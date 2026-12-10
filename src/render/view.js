@@ -190,7 +190,8 @@ export class CityView {
       if (this.mode === 'city') {
         orbit.theta = clamp(orbit.theta, -2.4, 2.4);
       } else {
-        orbit.theta = clamp(orbit.theta, -0.62, 0.62);
+        const base = NEWSROOM_SHOTS[this.newsroomShot]?.theta ?? 0;
+        orbit.theta = clamp(orbit.theta, base - 0.62, base + 0.62);
       }
     });
     const endDrag = (event) => {
