@@ -473,6 +473,19 @@ test('airing a known false claim costs trust; a correction returns some', () => 
   assert.equal(desk.audience.corrections, 1);
 });
 
+test('frame-scoped queries are reused within a tick and cleared on the next', () => {
+  const { sim } = make();
+  const feeds = sim.feedList();
+  assert.equal(sim.feedList(), feeds, 'feedList rebuilt inside one tick');
+  const active = sim.activeEvents();
+  assert.equal(sim.activeEvents(), active, 'activeEvents rebuilt inside one tick');
+  const plaza = sim.venueActivity('plaza');
+  assert.equal(sim.venueActivity('plaza'), plaza, 'venueActivity rebuilt inside one tick');
+  sim.update(0.5);
+  assert.notEqual(sim.feedList(), feeds, 'feedList survived a simulation tick');
+  assert.notEqual(sim.venueActivity('plaza'), plaza, 'venueActivity survived a simulation tick');
+});
+
 /* ------------------------------------------------------------------------ */
 /* full session                                                            */
 /* ------------------------------------------------------------------------ */
