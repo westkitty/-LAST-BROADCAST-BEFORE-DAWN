@@ -13,6 +13,7 @@ import { FeedRig } from './feeds.js';
 import { clamp, lerp } from '../core/util.js';
 
 const cityTarget = new THREE.Vector3(20, 12, -30);
+const liveTarget = new THREE.Vector3();
 
 /**
  * Three fixed interior compositions. The anchor shot is the default; the floor
@@ -276,7 +277,7 @@ export class CityView {
     const y = orbit.target.y + Math.sin(phi) * radius + (breathing ? Math.sin(this.time * 0.4) * breathing : 0);
     const z = orbit.target.z + Math.cos(theta) * Math.cos(phi) * radius;
     if (snap) camera.position.set(x, y, z);
-    else camera.position.lerp(new THREE.Vector3(x, y, z), 1 - Math.exp(-dt * 8));
+    else camera.position.lerp(liveTarget.set(x, y, z), 1 - Math.exp(-dt * 8));
     camera.lookAt(orbit.target);
     if (orbit.fov && Math.abs(camera.fov - orbit.fov) > 0.01) {
       camera.fov = snap ? orbit.fov : lerp(camera.fov, orbit.fov, clamp(dt * 6, 0, 1));
@@ -366,7 +367,10 @@ export class CityView {
     });
 
     const visible = mode !== 'wall' && mode !== 'air';
-    this.canvas.style.opacity = visible ? '1' : '0';
+    if (this.canvasVisible !== visible) {
+      this.canvasVisible = visible;
+      this.canvas.style.opacity = visible ? '1' : '0';
+    }
     if (!visible) return;
 
     if (mode === 'feed' && this.liveFeedState) {

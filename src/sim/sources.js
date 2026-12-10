@@ -143,7 +143,7 @@ export class VerificationSystem {
       source.latency[1],
     );
     const request = {
-      id: `v${this.nextId += 1}`,
+      id: `v${this.nextId++}`,
       claimId,
       sourceId,
       sourceName: source.name,

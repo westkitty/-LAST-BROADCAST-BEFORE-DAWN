@@ -544,6 +544,9 @@ export class NewsroomUI {
       this.audio.sting();
       this.toast(`Interview logged: ${summary.claims.length} claims heard from ${summary.witness.name}.`, 'success');
     }
+    // The interview is already closed above; clear the modal branch so
+    // closeModal does not log the same wrap a second time.
+    this.modal = null;
     this.closeModal();
     if (this.selectedEventId) this.openStory(this.selectedEventId);
   }
@@ -815,7 +818,7 @@ export class NewsroomUI {
       this.timers.air = 0;
       this.renderAirAside();
     }
-    if (this.modal === 'story' || this.modal === 'venue') {
+    if (this.modal === 'story' || this.modal === 'venue' || this.modal === 'dispatch') {
       if (this.timers.modal >= 1.6) {
         this.timers.modal = 0;
         this.render();

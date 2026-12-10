@@ -262,6 +262,9 @@ check('structured interview opens and answers three rounds', () => {
   window.document.querySelector('[data-action="wrap-interview"]').click();
   assert(ui.interview === null, 'interview not cleared');
   assert(sim.quotes.length > 0, 'no quotes logged');
+  const logged = Array.from(window.document.querySelectorAll('.toast'))
+    .filter((toast) => toast.textContent.includes('Interview logged'));
+  assert(logged.length === 1, `interview logged ${logged.length} times`);
 });
 
 /* --- package ----------------------------------------------------------- */

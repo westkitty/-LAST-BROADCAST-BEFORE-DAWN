@@ -720,6 +720,47 @@ test('disposing the desk releases every queued clip hold', () => {
   assert.equal(sim.recorder.pinned.has('clip-hold'), false, 'clip hold leaked');
 });
 
+test('verification request ids start at v1', () => {
+  const { sim } = make();
+  const claim = sim.events[0].claims[0];
+  const source = SOURCES.find((entry) => !entry.requiresScene) ?? SOURCES[0];
+  const result = sim.requestVerification(claim.id, source.id);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.request.id, 'v1');
+});
+
+test('an exhausted crew recovers before walking home', () => {
+  const { sim } = make();
+  const agent = sim.reporters.get('raman');
+  agent.state = 'scene';
+  agent.placeId = 'plaza';
+  agent.energy = 10;
+  sim.update(0.1);
+  assert.equal(agent.state, 'exhausted');
+  assert.equal(sim.dispatchReporter('raman', 'arena').ok, false, 'exhausted crew accepted a dispatch');
+  for (let i = 0; i < 200 && agent.state === 'exhausted'; i += 1) sim.update(0.5);
+  assert.equal(agent.state, 'returning', 'crew never recovered');
+});
+
+test('a failed uplink falls back and then resumes the rundown', () => {
+  const { sim, desk } = make();
+  const feed = sim.feedList().find((entry) => entry.available);
+  assert.equal(desk.cutToFeed(feed.id).ok, true);
+  desk.queueStudio({ title: 'Backup studio' });
+  sim.resources = 0;
+  for (let i = 0; i < 8; i += 1) { sim.update(0.5); desk.update(0.5); }
+  const fallback = desk.compositor.current;
+  assert.ok(fallback, 'no fallback segment');
+  assert.equal(fallback.kind, 'studio');
+  const fallbackId = fallback.id;
+  for (let i = 0; i < 120 && desk.compositor.current?.id === fallbackId; i += 1) {
+    sim.resources = Math.max(sim.resources, 1);
+    sim.update(0.5);
+    desk.update(0.5);
+  }
+  assert.notEqual(desk.compositor.current?.id, fallbackId, 'rundown stalled after the uplink failure');
+});
+
 test('clip holds are reference counted and released', () => {
   const { sim } = make();
   const recorder = sim.recorder;

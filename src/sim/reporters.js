@@ -194,6 +194,7 @@ export class ReporterAgent {
 
   dispatch(placeId, eventId, now, { eta } = {}) {
     if (this.state === 'enroute') return { ok: false, reason: 'Already moving.' };
+    if (this.state === 'exhausted') return { ok: false, reason: 'The crew is exhausted; let them recover.' };
     if (this.state === 'scene' && this.placeId === placeId) {
       if (eventId) this.eventId = eventId;
       return { ok: true, alreadyThere: true, eta: 0 };
@@ -258,8 +259,12 @@ export class ReporterAgent {
       if (this.energy <= 10) {
         this.energy = 10;
         this.state = 'exhausted';
-        this.recall(now);
       }
+      return;
+    }
+    if (this.state === 'exhausted') {
+      this.energy = clamp(this.energy + dt * 0.5, 0, 100);
+      if (this.energy >= 45) this.recall(now);
     }
   }
 
