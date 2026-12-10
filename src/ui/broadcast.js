@@ -24,6 +24,9 @@ export class BroadcastView {
     this.desk = desk;
     this.view = view;
     this.images = new Map();
+    this.gradients = new Map();
+    this.gradeCanvas = null;
+    this.bugCanvas = null;
     this.tickerText = '';
     this.tickerWidth = 0;
     this.tickerOffset = 0;
@@ -61,8 +64,13 @@ export class BroadcastView {
     ctx.restore();
   }
 
-  drawGradientBase(tint = '#0a1218') {
-    const ctx = this.ctx;
+  gradientCanvas(tint) {
+    let canvas = this.gradients.get(tint);
+    if (canvas) return canvas;
+    canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, H);
     gradient.addColorStop(0, '#05080b');
     gradient.addColorStop(0.55, tint);
@@ -76,6 +84,16 @@ export class BroadcastView {
       const height = 30 + ((i * 73) % 120);
       ctx.fillRect(i * 38 - 10, H - 90 - height, width, height + 90);
     }
+    this.gradients.set(tint, canvas);
+    if (this.gradients.size > 8) {
+      const oldest = this.gradients.keys().next().value;
+      this.gradients.delete(oldest);
+    }
+    return canvas;
+  }
+
+  drawGradientBase(tint = '#0a1218') {
+    this.ctx.drawImage(this.gradientCanvas(tint), 0, 0);
   }
 
   drawSlate(title, subtitle) {
@@ -289,11 +307,14 @@ export class BroadcastView {
     ctx.restore();
   }
 
-  drawBug(state) {
-    const ctx = this.ctx;
-    const x = W - 214;
-    const y = 24;
-    ctx.save();
+  bugPlate() {
+    if (this.bugCanvas) return this.bugCanvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = 214;
+    canvas.height = 120;
+    const ctx = canvas.getContext('2d');
+    const x = 24;
+    const y = 0;
     ctx.fillStyle = 'rgba(6,10,13,0.82)';
     ctx.fillRect(x, y, 190, 58);
     ctx.fillStyle = AMBER;
@@ -310,6 +331,16 @@ export class BroadcastView {
     ctx.fillText('NIGHT DESK', x + 108, y + 44);
     ctx.fillStyle = 'rgba(6,10,13,0.8)';
     ctx.fillRect(x, y + 62, 190, 30);
+    this.bugCanvas = canvas;
+    return canvas;
+  }
+
+  drawBug(state) {
+    const ctx = this.ctx;
+    const x = W - 214;
+    const y = 24;
+    ctx.drawImage(this.bugPlate(), x - 24, y);
+    ctx.save();
     ctx.fillStyle = PAPER;
     ctx.font = '600 19px ui-monospace, monospace';
     ctx.fillText(this.sim.clockLabel, x + 16, y + 84);
@@ -362,9 +393,12 @@ export class BroadcastView {
     ctx.restore();
   }
 
-  drawGrade(time) {
-    const ctx = this.ctx;
-    ctx.save();
+  gradeOverlay() {
+    if (this.gradeCanvas) return this.gradeCanvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
     // scanlines
     ctx.fillStyle = 'rgba(0,0,0,0.055)';
     for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
@@ -374,11 +408,17 @@ export class BroadcastView {
     gradient.addColorStop(1, 'rgba(0,0,0,0.38)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, W, H);
+    this.gradeCanvas = canvas;
+    return canvas;
+  }
+
+  drawGrade(time) {
+    const ctx = this.ctx;
+    ctx.drawImage(this.gradeOverlay(), 0, 0);
     // faint tracking line
     const scanY = (time * 60) % H;
     ctx.fillStyle = 'rgba(255,255,255,0.018)';
     ctx.fillRect(0, scanY, W, 24);
-    ctx.restore();
   }
 
   drawTransition() {
